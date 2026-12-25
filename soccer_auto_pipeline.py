@@ -39,6 +39,59 @@ LEAGUES = [
     ("JLEAGUE", "jpn.1", 1.15, 2.55),
 ]
 
+
+# ESPN 영문 팀명 → 한글 표시명 자동 매핑 (주요 유럽·챔피언십·아시아)
+KO_TEAM_NAMES: Dict[str, str] = {
+    # EPL
+    "Arsenal": "아스널", "Manchester City": "맨시티", "Liverpool": "리버풀",
+    "Chelsea": "첼시", "Manchester United": "맨유", "Tottenham Hotspur": "토트넘",
+    "Tottenham": "토트넘", "Newcastle United": "뉴캐슬", "Aston Villa": "애스턴 빌라",
+    "Brighton & Hove Albion": "브라이턴", "Brighton": "브라이턴", "Brentford": "브렌트퍼드",
+    "Fulham": "풀럼", "Everton": "에버턴", "Crystal Palace": "크리스털 팰리스",
+    "AFC Bournemouth": "본머스", "Bournemouth": "본머스", "Nottingham Forest": "노팅엄",
+    "Sunderland": "선덜랜드", "Leeds United": "리즈", "Ipswich Town": "입스위치",
+    "Coventry City": "코번트리", "Hull City": "헐시티", "West Ham United": "웨스트햄",
+    "Wolverhampton Wanderers": "울버햄프턴", "Wolves": "울버햄프턴",
+    # EFL Championship
+    "Swansea City": "스완지 시티", "Norwich City": "노리치 시티", "Cardiff City": "카디프 시티",
+    "Millwall": "밀월", "Portsmouth": "포츠머스", "Watford": "왓포드",
+    "Preston North End": "프레스턴", "Derby County": "더비 카운티", "Southampton": "사우샘프턴",
+    "Leicester City": "레스터", "Burnley": "번리", "Sheffield United": "셰필드 유나이티드",
+    "Middlesbrough": "미들즈브러", "West Bromwich Albion": "웨스트브롬", "Bristol City": "브리스틀 시티",
+    "Queens Park Rangers": "QPR", "Stoke City": "스토크 시티", "Blackburn Rovers": "블랙번",
+    "Birmingham City": "버밍엄 시티",
+    # La Liga
+    "Real Madrid": "레알 마드리드", "Barcelona": "바르셀로나", "Atletico Madrid": "아틀레티코",
+    "Atlético Madrid": "아틀레티코", "Athletic Club": "아틀레틱 빌바오", "Real Sociedad": "레알 소시에다드",
+    "Villarreal": "비야레알", "Real Betis": "레알 베티스", "Sevilla": "세비야", "Valencia": "발렌시아",
+    "Girona": "지로나", "Celta Vigo": "셀타 비고",
+    # Serie A
+    "Internazionale": "인테르", "Inter Milan": "인테르", "AC Milan": "AC밀란",
+    "Juventus": "유벤투스", "Napoli": "나폴리", "AS Roma": "AS로마", "Lazio": "라치오",
+    "Atalanta": "아탈란타", "Fiorentina": "피오렌티나", "Bologna": "볼로냐", "Como": "코모",
+    # Bundesliga
+    "Bayern Munich": "바이에른 뮌헨", "Bayer Leverkusen": "레버쿠젠", "Borussia Dortmund": "도르트문트",
+    "RB Leipzig": "라이프치히", "VfB Stuttgart": "슈투트가르트", "Eintracht Frankfurt": "프랑크푸르트",
+    # Ligue 1
+    "Paris Saint-Germain": "PSG", "AS Monaco": "모나코", "Marseille": "마르세유",
+    "Lille": "릴", "Lyon": "리옹", "Lens": "랑스", "Nice": "니스",
+    # K League / J League
+    "Ulsan HD FC": "울산 HD", "Ulsan Hyundai": "울산 HD", "Jeonbuk Hyundai Motors": "전북 현대",
+    "FC Seoul": "FC서울", "Pohang Steelers": "포항 스틸러스", "Gwangju FC": "광주FC",
+    "Vissel Kobe": "비셀 고베", "Yokohama F. Marinos": "요코하마 F.마리노스",
+    "Kawasaki Frontale": "가와사키 프론탈레", "Urawa Red Diamonds": "우라와 레즈",
+}
+
+
+def ko_team_name(name: str) -> str:
+    n = (name or "").strip()
+    if n in KO_TEAM_NAMES:
+        return KO_TEAM_NAMES[n]
+    for en, ko in KO_TEAM_NAMES.items():
+        if en.lower() == n.lower():
+            return ko
+    return n
+
 ESPN_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={dates}"
 
 
@@ -113,6 +166,8 @@ def compute_ratings(games: Dict[str, dict], k_factor: float = 20.0) -> Tuple[Lis
                 "elo": 1500.0,
                 "gf": [],
                 "ga": [],
+                "hgf": [], "hga": [],
+                "agf": [], "aga": [],
                 "res": [],
                 "w": 0, "d": 0, "l": 0,
             }
@@ -141,7 +196,9 @@ def compute_ratings(games: Dict[str, dict], k_factor: float = 20.0) -> Tuple[Lis
         at["elo"] -= delta
 
         ht["gf"].append(hg); ht["ga"].append(ag)
+        ht["hgf"].append(hg); ht["hga"].append(ag)
         at["gf"].append(ag); at["ga"].append(hg)
+        at["agf"].append(ag); at["aga"].append(hg)
         if hg > ag:
             ht["w"] += 1; at["l"] += 1
             ht["res"].append("W"); at["res"].append("L")
@@ -168,12 +225,28 @@ def compute_ratings(games: Dict[str, dict], k_factor: float = 20.0) -> Tuple[Lis
         l10_ga = sum(t["ga"][-10:]) / max(1, len(t["ga"][-10:]))
         att = max(0.55, min(1.75, l10_gf / avg_g)) if t["gf"] else 1.0
         defn = max(0.55, min(1.75, l10_ga / avg_g)) if t["ga"] else 1.0
+        # 홈/원정 분리 공수 지표 (표본이 적을 때 전체 지표로 스무딩)
+        prior_w = 3.0
+        h_n = len(t["hgf"])
+        a_n = len(t["agf"])
+        h_avg_gf = (sum(t["hgf"][-10:]) + prior_w * (att * avg_g)) / (min(h_n, 10) + prior_w) if h_n else att * avg_g
+        h_avg_ga = (sum(t["hga"][-10:]) + prior_w * (defn * avg_g)) / (min(h_n, 10) + prior_w) if h_n else defn * avg_g
+        a_avg_gf = (sum(t["agf"][-10:]) + prior_w * (att * avg_g)) / (min(a_n, 10) + prior_w) if a_n else att * avg_g
+        a_avg_ga = (sum(t["aga"][-10:]) + prior_w * (defn * avg_g)) / (min(a_n, 10) + prior_w) if a_n else defn * avg_g
+        home_att = max(0.55, min(1.80, h_avg_gf / avg_g))
+        home_def = max(0.55, min(1.80, h_avg_ga / avg_g))
+        away_att = max(0.55, min(1.80, a_avg_gf / avg_g))
+        away_def = max(0.55, min(1.80, a_avg_ga / avg_g))
         out.append({
             "code": t["code"],
-            "name": t["name"],
+            "name": ko_team_name(t["name"]),
             "league": t["league"],
             "elo": round(t["elo"], 1),
             "att": round(att, 2),
+            "home_att": round(home_att, 2),
+            "home_def": round(home_def, 2),
+            "away_att": round(away_att, 2),
+            "away_def": round(away_def, 2),
             "def": round(defn, 2),
             "gf_pg": round(sum(t["gf"]) / n, 2),
             "ga_pg": round(sum(t["ga"]) / n, 2),
