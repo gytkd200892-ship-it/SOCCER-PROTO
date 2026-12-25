@@ -92,6 +92,7 @@
         <div id="league-pills" class="flex gap-1.5 overflow-x-auto pb-0.5 text-[10.5px] font-semibold">
           <button type="button" data-league="ALL" class="pill-active shrink-0 px-2.5 py-1 rounded-full border transition">전체</button>
           <button type="button" data-league="EPL" class="pill-inactive shrink-0 px-2.5 py-1 rounded-full border transition">EPL</button>
+          <button type="button" data-league="CHAMP" class="pill-inactive shrink-0 px-2.5 py-1 rounded-full border transition">챔피언십</button>
           <button type="button" data-league="LALIGA" class="pill-inactive shrink-0 px-2.5 py-1 rounded-full border transition">라리가</button>
           <button type="button" data-league="SERIE" class="pill-inactive shrink-0 px-2.5 py-1 rounded-full border transition">세리에</button>
           <button type="button" data-league="BUNDES" class="pill-inactive shrink-0 px-2.5 py-1 rounded-full border transition">분데스</button>
@@ -509,6 +510,7 @@
 
     const LEAGUE_META = {
       EPL: { name: "EPL", homeAdv: 1.18, avgGoals: 2.78 },
+      CHAMP: { name: "챔피언십", homeAdv: 1.17, avgGoals: 2.55 },
       LALIGA: { name: "라리가", homeAdv: 1.20, avgGoals: 2.55 },
       SERIE: { name: "세리에A", homeAdv: 1.16, avgGoals: 2.52 },
       BUNDES: { name: "분데스", homeAdv: 1.19, avgGoals: 3.05 },
@@ -579,10 +581,26 @@
       { code: "KSM", name: "가시마 앤틀러스", league: "JLEAGUE", elo: 1560, att: 1.18, def: 0.92, l5: "WLWWD" },
       { code: "YFM", name: "요코하마 F.마리노스", league: "JLEAGUE", elo: 1545, att: 1.28, def: 1.10, l5: "WLDWL" },
       { code: "KWF", name: "가와사키 프론탈레", league: "JLEAGUE", elo: 1535, att: 1.20, def: 1.06, l5: "DWLWW" },
-      { code: "URW", name: "우라와 레즈", league: "JLEAGUE", elo: 1525, att: 1.08, def: 0.98, l5: "DDWLD" }
+      { code: "URW", name: "우라와 레즈", league: "JLEAGUE", elo: 1525, att: 1.08, def: 0.98, l5: "DDWLD" },
+      // EFL 챔피언십 (승무패 77회차 기본 내장)
+      { code: "WOL", name: "울버햄프턴", league: "CHAMP", elo: 1620, att: 1.38, def: 0.88, l5: "WWDWW" },
+      { code: "WHU", name: "웨스트햄", league: "CHAMP", elo: 1595, att: 1.45, def: 1.05, l5: "WLWWD" },
+      { code: "SWA", name: "스완지 시티", league: "CHAMP", elo: 1555, att: 1.18, def: 0.96, l5: "WDWLW" },
+      { code: "NOR", name: "노리치 시티", league: "CHAMP", elo: 1565, att: 1.44, def: 1.12, l5: "LWWDW" },
+      { code: "CAR", name: "카디프 시티", league: "CHAMP", elo: 1545, att: 1.26, def: 1.04, l5: "WDWWW" },
+      { code: "MIL", name: "밀월", league: "CHAMP", elo: 1525, att: 1.05, def: 0.98, l5: "WLDWL" },
+      { code: "POR", name: "포츠머스", league: "CHAMP", elo: 1505, att: 1.04, def: 1.08, l5: "DWLWD" },
+      { code: "WAT", name: "왓포드", league: "CHAMP", elo: 1515, att: 1.10, def: 1.10, l5: "LLDWL" },
+      { code: "PNE", name: "프레스턴", league: "CHAMP", elo: 1510, att: 0.98, def: 0.96, l5: "DDWLD" },
+      { code: "DER", name: "더비 카운티", league: "CHAMP", elo: 1500, att: 0.96, def: 1.02, l5: "LDWDL" }
     ];
 
     const DEFAULT_UPCOMING = [
+      { league: "CHAMP", time_kst: "77회차 1경기", home_code: "CAR", away_code: "MIL", note: "카디프 4-1 연승 기세" },
+      { league: "CHAMP", time_kst: "77회차 2경기", home_code: "POR", away_code: "WAT", note: "박빙 · 카드 변수" },
+      { league: "CHAMP", time_kst: "77회차 3경기", home_code: "PNE", away_code: "DER", note: "접전 · 저득점 경향" },
+      { league: "CHAMP", time_kst: "77회차 4경기", home_code: "WHU", away_code: "NOR", note: "44득점 화력전" },
+      { league: "CHAMP", time_kst: "77회차 5경기", home_code: "WOL", away_code: "SWA", note: "2위 vs 7위 승격권" },
       { league: "EPL", time_kst: "박싱데이", home_code: "ARS", away_code: "CHE", note: "런던 더비" },
       { league: "EPL", time_kst: "박싱데이", home_code: "LIV", away_code: "TOT", note: "다득점 후보" },
       { league: "LALIGA", time_kst: "빅매치", home_code: "RMA", away_code: "ATM", note: "마드리드 더비" },

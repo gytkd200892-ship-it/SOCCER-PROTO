@@ -28,6 +28,7 @@ RATINGS_JSON = DATA_DIR / "soccer_ratings.json"
 
 LEAGUES = [
     ("EPL", "eng.1", 1.18, 2.75),
+    ("CHAMP", "eng.2", 1.17, 2.55),
     ("LALIGA", "esp.1", 1.20, 2.55),
     ("SERIE", "ita.1", 1.16, 2.50),
     ("BUNDES", "ger.1", 1.19, 3.05),
