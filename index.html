@@ -422,6 +422,36 @@
       </div>
 
       <div id="toto14-list" class="space-y-2"></div>
+
+      <!-- 승무패 전용 회차 기록장 (프로토 복기와 분리 저장) -->
+      <div class="card p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-slate-800">승무패 회차 기록장</h3>
+            <p class="text-[10.5px] text-slate-500">프로토 복기와 분리 저장 · 적중 수·당첨금·메모 별도 관리</p>
+          </div>
+          <button id="btn-toto14-log-csv" type="button" class="shrink-0 h-8 px-2.5 rounded-lg border border-slate-300 bg-slate-50 text-[10.5px] font-bold text-slate-700 hover:bg-slate-100 transition">CSV 백업</button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 text-center">
+          <div class="rounded-xl bg-slate-50 border border-slate-200 py-2 px-1">
+            <div class="text-[10px] text-slate-500">누적 회차</div>
+            <div id="t14l-count" class="text-xs font-extrabold text-slate-900 mt-0.5 tabular-nums">0회</div>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 py-2 px-1">
+            <div class="text-[10px] text-slate-500">누적 구매</div>
+            <div id="t14l-cost" class="text-xs font-extrabold text-slate-900 mt-0.5 tabular-nums">0원</div>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 py-2 px-1">
+            <div class="text-[10px] text-slate-500">누적 순수익</div>
+            <div id="t14l-pnl" class="text-xs font-extrabold text-slate-900 mt-0.5 tabular-nums">0원</div>
+          </div>
+        </div>
+
+        <button id="btn-toto14-save-log" type="button" class="w-full h-10 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white text-xs font-bold transition">+ 현재 회차 마킹 기록 저장</button>
+
+        <div id="toto14-log-list" class="space-y-2.5"></div>
+      </div>
     </section>
 
     <section id="view-combo" class="hidden space-y-4">
@@ -1349,6 +1379,141 @@
     }
 
     // ========== 파워랭킹 & 시뮬레이션 ==========
+    // ========== 승무패 전용 회차 기록장 (프로토 복기와 분리) ==========
+    const TOTO14_LOG_KEY = "soccer_proto_toto14_log_v1";
+    const PICK_KO = { W: "승", D: "무", L: "패" };
+
+    function loadToto14Logs() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(TOTO14_LOG_KEY) || "[]");
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) { return []; }
+    }
+    function saveToto14Logs(arr) {
+      try { localStorage.setItem(TOTO14_LOG_KEY, JSON.stringify(arr)); } catch (e) {}
+    }
+
+    function updateToto14LogSummary(arr) {
+      const totalCost = arr.reduce((a, r) => a + (Number(r.cost) || 0), 0);
+      const totalPayout = arr.reduce((a, r) => a + (Number(r.payout) || 0), 0);
+      const pnl = totalPayout - totalCost;
+      $("t14l-count").textContent = `${arr.length}회`;
+      $("t14l-cost").textContent = `${totalCost.toLocaleString("ko-KR")}원`;
+      $("t14l-pnl").textContent = `${pnl >= 0 ? "+" : ""}${Math.round(pnl).toLocaleString("ko-KR")}원`;
+      $("t14l-pnl").className = "text-xs font-extrabold mt-0.5 tabular-nums " + (pnl > 0 ? "text-emerald-600" : pnl < 0 ? "text-rose-600" : "text-slate-900");
+    }
+
+    function renderToto14Logs() {
+      const arr = loadToto14Logs();
+      updateToto14LogSummary(arr);
+      const box = $("toto14-log-list");
+      if (!arr.length) {
+        box.innerHTML = '<div class="text-center text-xs text-slate-400 py-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">저장된 승무패 회차가 없습니다.<br>위 <b>+ 현재 회차 마킹 기록 저장</b> 버튼을 눌러 보세요.</div>';
+        return;
+      }
+      box.innerHTML = arr.map((r) => {
+        const pnl = (Number(r.payout) || 0) - (Number(r.cost) || 0);
+        const hitsDisp = (r.hits === null || r.hits === undefined || r.hits === "") ? "-" : `${r.hits}/14`;
+        return `
+        <div class="rounded-xl border border-slate-200 p-3 space-y-2 bg-white">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-xs font-extrabold text-slate-900">${escapeHtml(r.round || "승무패")} <span class="text-[10px] font-normal text-slate-400">${escapeHtml(r.date || "")}</span></div>
+              <div class="text-[11px] text-slate-600 mt-0.5 tabular-nums">${Number(r.combos || 0).toLocaleString("ko-KR")}조합 · ${Number(r.cost || 0).toLocaleString("ko-KR")}원 · 적중 <b>${escapeHtml(hitsDisp)}</b></div>
+            </div>
+            <button type="button" data-action="t14l-del" data-id="${escapeHtml(r.id)}" class="text-[10px] text-slate-400 hover:text-rose-600">삭제</button>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+            <label class="text-slate-500">적중 경기 수 (0~14)
+              <input type="number" min="0" max="14" step="1" data-action="t14l-hits" data-id="${escapeHtml(r.id)}" value="${(r.hits === null || r.hits === undefined) ? "" : escapeHtml(r.hits)}" placeholder="예: 11" class="mt-0.5 w-full h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 font-bold text-slate-900 tabular-nums">
+            </label>
+            <label class="text-slate-500">당첨금 (원)
+              <input type="number" min="0" step="100" data-action="t14l-payout" data-id="${escapeHtml(r.id)}" value="${Number(r.payout) > 0 ? escapeHtml(r.payout) : ""}" placeholder="미당첨 0" class="mt-0.5 w-full h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 font-bold text-slate-900 tabular-nums">
+            </label>
+          </div>
+          <div class="text-[10.5px] font-bold tabular-nums text-right ${pnl > 0 ? "text-emerald-600" : pnl < 0 ? "text-rose-600" : "text-slate-500"}">회차 손익: ${pnl >= 0 ? "+" : ""}${Math.round(pnl).toLocaleString("ko-KR")}원</div>
+          <input type="text" data-action="t14l-note" data-id="${escapeHtml(r.id)}" value="${escapeHtml(r.note || "")}" placeholder="회차 메모 (예: 챔스 3경기 무승부 누락, 다음엔 2복수 늘리기)" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] text-slate-800 placeholder:text-slate-400">
+          ${r.snapshot ? `<details class="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5"><summary class="text-[10.5px] font-semibold text-slate-600 cursor-pointer">마킹 14경기 보기</summary><pre class="mt-1.5 text-[10px] leading-relaxed text-slate-700 whitespace-pre-wrap font-mono">${escapeHtml(r.snapshot)}</pre></details>` : ""}
+        </div>`;
+      }).join("");
+    }
+
+    $("btn-toto14-save-log").addEventListener("click", () => {
+      let combos = 1, c1 = 0, c2 = 0, c3 = 0;
+      const lines = toto14.map((g, i) => {
+        const ps = (g.picks && g.picks.length) ? g.picks : ["W"];
+        combos *= ps.length;
+        if (ps.length === 1) c1++; else if (ps.length === 2) c2++; else c3++;
+        return `${String(i + 1).padStart(2, "0")}. ${g.home} vs ${g.away} : ${ps.map((p) => PICK_KO[p] || p).join("/")}`;
+      });
+      const badgeTxt = ($("toto14-round-badge") && $("toto14-round-badge").textContent) || "";
+      const rm = badgeTxt.match(/\d+회차/);
+      const round = rm ? rm[0] : "승무패";
+      const arr = loadToto14Logs();
+      arr.unshift({
+        id: String(Date.now()),
+        date: new Date().toISOString().slice(0, 10),
+        round,
+        combos,
+        cost: combos * 1000,
+        dist: `${c1}/${c2}/${c3}`,
+        hits: null,
+        payout: 0,
+        note: "",
+        snapshot: lines.join("\n")
+      });
+      saveToto14Logs(arr);
+      renderToto14Logs();
+      showToast(`${round} 마킹 기록을 저장했어요!`);
+    });
+
+    $("toto14-log-list").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-action='t14l-del']"); if (!btn) return;
+      saveToto14Logs(loadToto14Logs().filter((r) => r.id !== btn.dataset.id));
+      renderToto14Logs();
+      showToast("회차 기록을 삭제했어요.");
+    });
+
+    $("toto14-log-list").addEventListener("input", (e) => {
+      const el = e.target;
+      const act = el.dataset && el.dataset.action;
+      if (!act) return;
+      const arr = loadToto14Logs();
+      const item = arr.find((r) => r.id === el.dataset.id);
+      if (!item) return;
+      if (act === "t14l-note") {
+        item.note = el.value;
+        saveToto14Logs(arr);
+      } else if (act === "t14l-hits") {
+        item.hits = el.value === "" ? null : Math.max(0, Math.min(14, Math.round(Number(el.value) || 0)));
+        saveToto14Logs(arr);
+        updateToto14LogSummary(arr);
+      } else if (act === "t14l-payout") {
+        item.payout = Math.max(0, Math.round(Number(el.value) || 0));
+        saveToto14Logs(arr);
+        updateToto14LogSummary(arr);
+      }
+    });
+
+    $("btn-toto14-log-csv").addEventListener("click", () => {
+      const arr = loadToto14Logs();
+      if (!arr.length) { showToast("백업할 승무패 기록이 없습니다."); return; }
+      const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const header = ["date", "round", "combos", "cost", "dist", "hits", "payout", "pnl", "note", "snapshot"].join(",");
+      const rows = arr.map((r) => [
+        r.date, r.round, r.combos, r.cost, r.dist,
+        r.hits ?? "", r.payout ?? 0, (Number(r.payout) || 0) - (Number(r.cost) || 0),
+        r.note || "", (r.snapshot || "").replace(/\n/g, " | ")
+      ].map(esc).join(","));
+      const blob = new Blob(["\uFEFF" + header + "\n" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `toto14_log_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      showToast("승무패 기록 CSV로 백업했어요!");
+    });
+
     $("combo-results").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action='save-combo']"); if (!btn) return;
       const c = (window._lastSoccerCombos || [])[Number(btn.dataset.cidx)];
@@ -1777,6 +1942,7 @@
       }
       saveToto14();
       renderToto14();
+    renderToto14Logs();
     });
 
     const TOTO14_META_KEY = "soccer_proto_toto14_meta_v1";
