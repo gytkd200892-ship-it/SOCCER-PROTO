@@ -93,7 +93,7 @@ def ko_team_name(name: str) -> str:
             return ko
     return n
 
-ESPN_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={dates}"
+ESPN_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={dates}&limit=300"
 
 
 def ensure_data_dir() -> None:
@@ -259,17 +259,29 @@ def compute_ratings(games: Dict[str, dict], k_factor: float = 20.0) -> Tuple[Lis
     return out, recent_dates
 
 
-def collect_live_data(days_back: int = 3, days_ahead: int = 2) -> Tuple[Dict[str, dict], List[dict]]:
+def collect_live_data(days_back: int = 4, days_ahead: int = 3, bootstrap_days: int = 60) -> Tuple[Dict[str, dict], List[dict]]:
     games = load_existing_games()
     now_utc = datetime.now(timezone.utc)
     kst = timezone(timedelta(hours=9))
     upcoming: List[dict] = []
     seen_upcoming = set()
 
+    need_bootstrap = len(games) < 120
+    if need_bootstrap:
+        print(f"      -> 누적 경기 부족({len(games)}경기) · 최근 {bootstrap_days}일치 일괄 보강 수집 실행")
+        ranges = []
+        step = 30
+        for end_off in range(0, -bootstrap_days, -step):
+            start_off = max(-bootstrap_days, end_off - step + 1)
+            s_str = (now_utc + timedelta(days=start_off)).strftime("%Y%m%d")
+            e_str = (now_utc + timedelta(days=end_off)).strftime("%Y%m%d")
+            ranges.append(f"{s_str}-{e_str}")
+    else:
+        ranges = [(now_utc + timedelta(days=d_off)).strftime("%Y%m%d") for d_off in range(-days_back, 1)]
+
     for lg_code, slug, _, _ in LEAGUES:
-        # 최근 결과 수집
-        for d_off in range(-days_back, 1):
-            d_str = (now_utc + timedelta(days=d_off)).strftime("%Y%m%d")
+        # 최근 결과 수집 (누적 부족 시 30일 단위 범위 요청으로 빠르게 보강)
+        for d_str in ranges:
             for ev in fetch_league_events(slug, d_str):
                 st = ev.get("status", {}).get("type", {})
                 if not st.get("completed"):
@@ -495,7 +507,7 @@ def main() -> None:
         upcoming: List[dict] = []
     else:
         print(f"[1/3] ESPN 공개 API로 {len(LEAGUES)}개 대회 최근 결과·다가오는 경기 수집 중...")
-        games, upcoming = collect_live_data(days_back=4, days_ahead=2)
+        games, upcoming = collect_live_data(days_back=4, days_ahead=3, bootstrap_days=60)
         save_games(games)
         print(f"      -> 누적 {len(games)}경기 저장, 예정 {len(upcoming)}경기 확보")
 

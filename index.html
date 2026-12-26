@@ -600,6 +600,15 @@
       { code: "MUN", name: "맨유", league: "EPL", elo: 1675, att: 1.12, def: 1.05, l5: "LDWLW" },
       { code: "BHA", name: "브라이턴", league: "EPL", elo: 1665, att: 1.14, def: 1.06, l5: "DWLDW" },
       { code: "NFO", name: "노팅엄", league: "EPL", elo: 1640, att: 1.02, def: 0.96, l5: "WLDWD" },
+      { code: "BRE", name: "브렌트퍼드", league: "EPL", elo: 1655, att: 1.16, def: 1.02, l5: "WLDWW" },
+      { code: "BOU", name: "본머스", league: "EPL", elo: 1645, att: 1.12, def: 1.05, l5: "WDLWD" },
+      { code: "HUL", name: "헐시티", league: "EPL", elo: 1615, att: 1.05, def: 1.02, l5: "WDWDD" },
+      { code: "EVE", name: "에버턴", league: "EPL", elo: 1595, att: 0.94, def: 1.06, l5: "LLDLD" },
+      { code: "COV", name: "코번트리", league: "EPL", elo: 1575, att: 0.96, def: 1.14, l5: "LWDLL" },
+      { code: "SUN", name: "선덜랜드", league: "EPL", elo: 1565, att: 0.92, def: 1.16, l5: "LLDWL" },
+      { code: "FUL", name: "풀럼", league: "EPL", elo: 1585, att: 0.96, def: 1.15, l5: "LDLLD" },
+      { code: "CRY", name: "크리스털 팰리스", league: "EPL", elo: 1555, att: 0.94, def: 1.24, l5: "LLDLL" },
+      { code: "IPS", name: "입스위치", league: "EPL", elo: 1545, att: 0.90, def: 1.22, l5: "DLLLL" },
       // 라리가
       { code: "RMA", name: "레알 마드리드", league: "LALIGA", elo: 1860, att: 1.50, def: 0.76, l5: "WWWWW" },
       { code: "BAR", name: "바르셀로나", league: "LALIGA", elo: 1830, att: 1.52, def: 0.84, l5: "WWLWW" },
@@ -1355,9 +1364,26 @@
       if (!btn) return;
       const g = currentUpcoming[Number(btn.dataset.ugIdx)];
       if (!g) return;
-      if (!TEAMS.some((t) => t.code === g.home_code) || !TEAMS.some((t) => t.code === g.away_code)) {
-        return showToast("아직 팀 데이터가 동기화되지 않았어요.");
-      }
+      let addedFallback = false;
+      [
+        { code: g.home_code, name: g.home_team || g.home_code },
+        { code: g.away_code, name: g.away_team || g.away_code }
+      ].forEach((side) => {
+        if (!side.code) return;
+        if (!TEAMS.some((t) => t.code === side.code)) {
+          TEAMS.push({
+            code: side.code,
+            name: normalizeKoName(side.name),
+            league: g.league || "EPL",
+            elo: 1550,
+            att: 1.00,
+            def: 1.00,
+            l5: ""
+          });
+          addedFallback = true;
+        }
+      });
+      if (addedFallback) showToast("미동기화 팀을 기본값으로 자동 추가했어요.");
       state.leagueFilter = "ALL";
       populateSelects();
       state.homeCode = g.home_code;
