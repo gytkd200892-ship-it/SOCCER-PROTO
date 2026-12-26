@@ -667,7 +667,21 @@
       { code: "POR", name: "포츠머스", league: "CHAMP", elo: 1505, att: 1.04, def: 1.08, l5: "DWLWD" },
       { code: "WAT", name: "왓포드", league: "CHAMP", elo: 1515, att: 1.10, def: 1.10, l5: "LLDWL" },
       { code: "PNE", name: "프레스턴", league: "CHAMP", elo: 1510, att: 0.98, def: 0.96, l5: "DDWLD" },
-      { code: "DER", name: "더비 카운티", league: "CHAMP", elo: 1500, att: 0.96, def: 1.02, l5: "LDWDL" }
+      { code: "DER", name: "더비 카운티", league: "CHAMP", elo: 1500, att: 0.96, def: 1.02, l5: "LDWDL" },
+      { code: "MID", name: "미들즈브러", league: "CHAMP", elo: 1635, att: 1.24, def: 0.78, l5: "WWWDW" },
+      { code: "WBA", name: "웨스트브롬", league: "CHAMP", elo: 1615, att: 1.20, def: 0.88, l5: "WDWWW" },
+      { code: "STK", name: "스토크 시티", league: "CHAMP", elo: 1610, att: 1.22, def: 0.94, l5: "DWWWD" },
+      { code: "SHU", name: "셰필드U", league: "CHAMP", elo: 1585, att: 1.20, def: 0.92, l5: "DDWDL" },
+      { code: "SOU", name: "사우샘프턴", league: "CHAMP", elo: 1560, att: 1.10, def: 1.02, l5: "DDWLD" },
+      { code: "BUR", name: "번리", league: "CHAMP", elo: 1545, att: 1.08, def: 1.16, l5: "DDLDW" },
+      { code: "BOL", name: "볼턴", league: "CHAMP", elo: 1555, att: 1.18, def: 1.18, l5: "WWWLW" },
+      { code: "QPR", name: "QPR", league: "CHAMP", elo: 1550, att: 1.12, def: 1.02, l5: "DWLDW" },
+      { code: "WRE", name: "렉섬", league: "CHAMP", elo: 1540, att: 1.08, def: 1.04, l5: "WLWDL" },
+      { code: "BIR", name: "버밍엄", league: "CHAMP", elo: 1520, att: 1.04, def: 1.10, l5: "LLDWD" },
+      { code: "BRI", name: "브리스틀 시티", league: "CHAMP", elo: 1515, att: 1.06, def: 1.10, l5: "WDLLD" },
+      { code: "CHA", name: "찰턴", league: "CHAMP", elo: 1500, att: 0.96, def: 1.12, l5: "WLDLL" },
+      { code: "BLA", name: "블랙번", league: "CHAMP", elo: 1495, att: 0.98, def: 1.16, l5: "LLDWL" },
+      { code: "LIN", name: "링컨 시티", league: "CHAMP", elo: 1485, att: 0.94, def: 1.14, l5: "DLLWL" }
     ];
 
     const DEFAULT_UPCOMING = [
@@ -801,9 +815,32 @@
       return list.length >= 2 ? list : TEAMS;
     }
 
+    function leagueDisplayName(lg) {
+      if (lg === "EPL") return "EPL (1부)";
+      if (lg === "CHAMP") return "챔피언십 (2부)";
+      return (LEAGUE_META[lg] && LEAGUE_META[lg].name) || lg || "기타";
+    }
+
     function populateSelects() {
       const list = filteredTeams();
-      const opts = list.map((t) => `<option value="${escapeHtml(t.code)}">${escapeHtml(t.name)} (${t.league} · ${Math.round(t.elo)})</option>`).join("");
+      let opts = "";
+      if (state.leagueFilter === "ALL") {
+        const order = ["EPL", "CHAMP", "LALIGA", "SERIE", "BUNDES", "LIGUE1", "UCL", "UEL", "KLEAGUE", "JLEAGUE"];
+        const groups = {};
+        list.forEach((t) => {
+          const k = t.league || "OTHER";
+          if (!groups[k]) groups[k] = [];
+          groups[k].push(t);
+        });
+        const keys = [...order.filter((k) => groups[k]), ...Object.keys(groups).filter((k) => !order.includes(k))];
+        opts = keys.map((k) => {
+          const inner = groups[k].map((t) => `<option value="${escapeHtml(t.code)}">${escapeHtml(t.name)} (${Math.round(t.elo)})</option>`).join("");
+          return `<optgroup label="── ${escapeHtml(leagueDisplayName(k))} ──">${inner}</optgroup>`;
+        }).join("");
+      } else {
+        const shortLg = (LEAGUE_META[state.leagueFilter] && LEAGUE_META[state.leagueFilter].name) || state.leagueFilter;
+        opts = list.map((t) => `<option value="${escapeHtml(t.code)}">${escapeHtml(t.name)} (${escapeHtml(shortLg)} · ${Math.round(t.elo)})</option>`).join("");
+      }
       $("select-home").innerHTML = opts;
       $("select-away").innerHTML = opts;
       if (!list.some((t) => t.code === state.homeCode)) state.homeCode = list[0].code;
@@ -814,24 +851,35 @@
       $("select-away").value = state.awayCode;
     }
 
+    function leagueBadgeClass(lg) {
+      if (lg === "EPL") return "bg-indigo-50 text-indigo-700 border border-indigo-200";
+      if (lg === "CHAMP") return "bg-amber-50 text-amber-800 border border-amber-200";
+      return "bg-slate-100 text-slate-700";
+    }
+
     function renderUpcoming(list, label) {
-      currentUpcoming = Array.isArray(list) ? list : [];
+      if (Array.isArray(list)) currentUpcoming = list;
       if (label) $("upcoming-games-label").textContent = label;
       const box = $("upcoming-games-list");
-      if (!currentUpcoming.length) {
-        box.innerHTML = '<div class="text-[10.5px] text-slate-400 py-1">예정된 경기가 없습니다.</div>';
+      const filtered = currentUpcoming
+        .map((g, i) => ({ g, i }))
+        .filter(({ g }) => state.leagueFilter === "ALL" || g.league === state.leagueFilter);
+      if (!filtered.length) {
+        box.innerHTML = `<div class="text-[10.5px] text-slate-400 py-1">${state.leagueFilter === "ALL" ? "예정된 경기가 없습니다." : "선택한 리그의 다가오는 경기가 없습니다."}</div>`;
         return;
       }
-      box.innerHTML = currentUpcoming.map((g, i) => `
-        <button type="button" data-ug-idx="${i}" class="shrink-0 text-left px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/40 transition min-w-[116px]">
-          <div class="flex items-center justify-between gap-1 text-[9.5px] text-slate-500">
-            <span class="font-bold text-slate-700">${escapeHtml(g.league || "")}</span>
+      box.innerHTML = filtered.map(({ g, i }) => {
+        const lgLabel = g.league === "CHAMP" ? "챔피언십" : (g.league || "");
+        return `
+        <button type="button" data-ug-idx="${i}" class="shrink-0 text-left px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/40 transition min-w-[124px]">
+          <div class="flex items-center justify-between gap-1.5 text-[9.5px] text-slate-500">
+            <span class="px-1.5 py-0.5 rounded font-bold leading-none ${leagueBadgeClass(g.league)}">${escapeHtml(lgLabel)}</span>
             <span>${escapeHtml(g.time_kst || "")}</span>
           </div>
-          <div class="text-[11px] font-extrabold text-slate-900 mt-0.5 truncate">${escapeHtml(g.home_code)} vs ${escapeHtml(g.away_code)}</div>
+          <div class="text-[11px] font-extrabold text-slate-900 mt-1 truncate">${escapeHtml(g.home_code)} vs ${escapeHtml(g.away_code)}</div>
           ${g.note ? `<div class="text-[9.5px] text-emerald-600 truncate">${escapeHtml(g.note)}</div>` : ""}
-        </button>
-      `).join("");
+        </button>`;
+      }).join("");
     }
 
     function renderMatchup() {
@@ -1356,6 +1404,7 @@
         b.className = (b.dataset.league === state.leagueFilter ? "pill-active" : "pill-inactive") + " shrink-0 px-2.5 py-1 rounded-full border transition";
       });
       populateSelects();
+      renderUpcoming();
       renderMatchup();
     });
 
