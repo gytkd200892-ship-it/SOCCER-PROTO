@@ -488,6 +488,7 @@
           <select id="rank-league-filter" class="h-8 px-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold">
             <option value="ALL">전체 리그</option>
             <option value="EPL">EPL</option>
+            <option value="CHAMP">챔피언십</option>
             <option value="LALIGA">라리가</option>
             <option value="SERIE">세리에A</option>
             <option value="BUNDES">분데스</option>
@@ -1323,6 +1324,7 @@
       });
       combos.sort((a, b) => sortBy === "ev" ? b.ev - a.ev : sortBy === "prob" ? b.prob - a.prob : (b.ev * b.prob) - (a.ev * a.prob));
       combos = combos.slice(0, 8);
+      window._lastSoccerCombos = combos;
 
       const br = Math.max(0, Number($("input-bankroll").value) || 100000);
       $("combo-results").innerHTML = combos.length
@@ -1339,6 +1341,7 @@
                 <span>합산 적중확률 ${(c.prob * 100).toFixed(1)}%</span>
                 <span>권장 ${stake.toLocaleString("ko-KR")}원</span>
               </div>
+              <button type="button" data-action="save-combo" data-cidx="${idx}" class="mt-1.5 w-full py-1.5 rounded-lg bg-slate-900 hover:bg-emerald-700 text-white text-[11px] font-bold transition">+ 복기 로그에 저장</button>
             </div>
           `;
         }).join("")
@@ -1346,6 +1349,38 @@
     }
 
     // ========== 파워랭킹 & 시뮬레이션 ==========
+    $("combo-results").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-action='save-combo']"); if (!btn) return;
+      const c = (window._lastSoccerCombos || [])[Number(btn.dataset.cidx)];
+      if (!c) return;
+      const br = Math.max(0, Number($("input-bankroll").value) || 100000);
+      const k = calcKelly(c.prob, c.odds);
+      const stake = k > 0 ? Math.round(br * k) : 10000;
+      const summary = c.legs.map((l) => `${l.match}(${l.label})`).join(" + ");
+      const arr = loadJournal();
+      arr.unshift({
+        id: String(Date.now()),
+        date: new Date().toISOString().slice(0, 10),
+        match: `${c.legs.length}폴더 조합`,
+        market: `${c.legs.length}폴더 · ${summary}`,
+        odds: Number(c.odds.toFixed(2)),
+        closingOdds: null,
+        statProb: Number(c.prob.toFixed(4)),
+        adjProb: Number(c.prob.toFixed(4)),
+        ev: Number(c.ev.toFixed(4)),
+        stake,
+        overlay: 0,
+        factors: {},
+        status: "PENDING",
+        pnl: 0,
+        preNote: `자동 추천 ${c.legs.length}폴더 저장`,
+        postNote: ""
+      });
+      saveJournal(arr);
+      showToast(`${c.legs.length}폴더 조합을 복기 로그에 저장했어요!`);
+      renderJournal();
+    });
+
     function renderRankings() {
       let list = state.rankLeague === "ALL" ? TEAMS.slice() : TEAMS.filter((t) => t.league === state.rankLeague);
       list.sort((a, b) => state.rankSort === "att" ? b.att - a.att : state.rankSort === "def" ? a.def - b.def : b.elo - a.elo);
