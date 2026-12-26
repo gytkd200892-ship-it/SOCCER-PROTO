@@ -383,9 +383,9 @@
     <section id="view-toto14" class="hidden space-y-4">
       <div class="card p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-extrabold text-slate-900">축구토토 승무패 14경기 마킹표</h2>
-            <p class="text-[11px] text-slate-500">단통·복수·3마킹 탭 → 조합 수와 구매 금액 자동 계산</p>
+          <div class="min-w-0">
+            <h2 class="text-sm font-extrabold text-slate-900 truncate" id="toto14-title">축구토토 승무패 14경기 마킹표</h2>
+            <p class="text-[10.5px] text-slate-500 truncate" id="toto14-round-badge">77회차 · data/toto14_latest.json 자동 연동</p>
           </div>
           <button id="btn-toto14-reset" type="button" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">초기화</button>
         </div>
@@ -411,6 +411,14 @@
           <button id="btn-toto14-copy" type="button" class="h-10 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">마킹 결과 복사</button>
           <button id="btn-toto14-add-current" type="button" class="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">현재 분석 경기 담기</button>
         </div>
+
+        <details id="toto14-paste-panel" class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+          <summary class="text-[11px] font-bold text-slate-700 cursor-pointer select-none">14경기 일괄 붙여넣기 (자동 수집 안 될 때 5초 교체)</summary>
+          <div class="mt-2 space-y-2">
+            <textarea id="toto14-paste-input" rows="4" placeholder="1. 카디프 시티 vs 밀월&#10;2. 포츠머스 vs 왓포드&#10;(14줄 복사 후 붙여넣기)" class="w-full p-2 rounded-lg border border-slate-300 bg-white text-[11px] text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+            <button id="btn-toto14-apply-paste" type="button" class="w-full h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">14경기 적용</button>
+          </div>
+        </details>
       </div>
 
       <div id="toto14-list" class="space-y-2"></div>
@@ -1653,6 +1661,74 @@
       renderToto14();
     });
 
+    const TOTO14_META_KEY = "soccer_proto_toto14_meta_v1";
+    function loadToto14Meta() {
+      try { return JSON.parse(localStorage.getItem(TOTO14_META_KEY) || "null") || { round: "77회차", period: "" }; }
+      catch (e) { return { round: "77회차", period: "" }; }
+    }
+    let toto14Meta = loadToto14Meta();
+    function updateToto14Header() {
+      const badge = $("toto14-round-badge");
+      if (badge) {
+        badge.textContent = `${toto14Meta.round || "최신 회차"}${toto14Meta.period ? " · " + toto14Meta.period : " · 자동 연동 + 수동 붙여넣기"}`;
+      }
+    }
+    function applyToto14Payload(payload, onlyIfNewRound = false) {
+      if (!payload || !Array.isArray(payload.games) || payload.games.length < 10) return false;
+      const newRound = String(payload.round || "최신 회차");
+      if (onlyIfNewRound && toto14Meta.round === newRound) {
+        toto14Meta.period = payload.period || toto14Meta.period;
+        updateToto14Header();
+        return false;
+      }
+      toto14 = payload.games.map((g, i) => ({
+        idx: Number(g.idx) || (i + 1),
+        league: g.league || "",
+        home: g.home || "",
+        away: g.away || "",
+        hc: g.hc || "",
+        ac: g.ac || "",
+        picks: Array.isArray(g.picks) && g.picks.length ? g.picks : ["W"]
+      }));
+      toto14Meta = { round: newRound, period: payload.period || "" };
+      try { localStorage.setItem(TOTO14_META_KEY, JSON.stringify(toto14Meta)); } catch (e) {}
+      saveToto14();
+      updateToto14Header();
+      if (state.activeTab === "toto14") renderToto14();
+      return true;
+    }
+
+    $("btn-toto14-apply-paste").addEventListener("click", () => {
+      const raw = ($("toto14-paste-input").value || "").trim();
+      if (!raw) return showToast("붙여넣을 14경기 텍스트를 입력해 주세요.");
+      const parsed = [];
+      const pickMap = { "승": "W", "무": "D", "패": "L", "W": "W", "D": "D", "L": "L" };
+      raw.split(/\r?\n/).forEach((ln) => {
+        let s = ln.replace(/^\s*\d+[\.\)\s]+/, "").trim();
+        if (!s || s.startsWith("---") || s.startsWith("총 ")) return;
+        let picks = ["W"];
+        const colonIdx = s.lastIndexOf(":");
+        if (colonIdx !== -1 && /[승무패WDL]/.test(s.slice(colonIdx + 1))) {
+          const ps = s.slice(colonIdx + 1).split(/[\/\s,]+/).map((x) => pickMap[x.trim()]).filter(Boolean);
+          if (ps.length) picks = [...new Set(ps)];
+          s = s.slice(0, colonIdx).trim();
+        }
+        const m = s.match(/^(.+?)\s+(?:vs|VS|v|V|대)\s+(.+)$/);
+        if (m) {
+          parsed.push({ idx: parsed.length + 1, league: "", home: m[1].trim(), away: m[2].trim(), hc: "", ac: "", picks });
+        }
+      });
+      if (!parsed.length) return showToast("'팀A vs 팀B' 형식으로 인식되는 줄이 없어요.");
+      toto14 = parsed.slice(0, 14);
+      toto14Meta = { round: "직접 입력", period: `${toto14.length}경기` };
+      try { localStorage.setItem(TOTO14_META_KEY, JSON.stringify(toto14Meta)); } catch (e) {}
+      saveToto14();
+      updateToto14Header();
+      renderToto14();
+      $("toto14-paste-panel").open = false;
+      showToast(`${toto14.length}경기를 마킹표에 적용했어요!`);
+    });
+
     $("btn-toto14-reset").addEventListener("click", () => {
       toto14 = JSON.parse(JSON.stringify(DEFAULT_TOTO14));
       saveToto14();
@@ -1692,6 +1768,11 @@
       fetch("./data/soccer_ratings.json?t=" + Date.now(), { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
         .then((p) => { if (p && applyRatingsPayload(p, true)) { populateSelects(); renderMatchup(); showToast("GitHub 최신 축구 데이터를 불러왔어요!"); } })
+        .catch(() => {});
+      updateToto14Header();
+      fetch("./data/toto14_latest.json?t=" + Date.now(), { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((p) => { if (p && applyToto14Payload(p, true)) { showToast(`승무패 ${p.round} 14경기를 자동 불러왔어요!`); } })
         .catch(() => {});
     })();
   </script>

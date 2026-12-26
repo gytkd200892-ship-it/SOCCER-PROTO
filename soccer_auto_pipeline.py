@@ -16,11 +16,12 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import math
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 DATA_DIR = Path("data")
 GAMES_CSV = DATA_DIR / "soccer_games.csv"
@@ -361,6 +362,123 @@ def attach_congestion_flags(upcoming: List[dict], recent_dates: Dict[str, List])
     return out
 
 
+
+TOTO14_JSON = DATA_DIR / "toto14_latest.json"
+
+WISETOTO_TEAM_MAP: Dict[str, str] = {
+    "카디프C": "카디프 시티", "밀월": "밀월", "포츠머스": "포츠머스", "왓포드": "왓포드",
+    "프레스턴": "프레스턴", "더비카운": "더비 카운티", "웨스트햄": "웨스트햄", "노리치C": "노리치 시티",
+    "울버햄튼": "울버햄프턴", "스완지C": "스완지 시티", "에버턴": "에버턴", "선덜랜드": "선덜랜드",
+    "풀럼": "풀럼", "브라이턴": "브라이턴", "입스위치": "입스위치", "브렌트퍼": "브렌트퍼드",
+    "토트넘": "토트넘", "본머스": "본머스", "헐시티": "헐시티", "리버풀": "리버풀",
+    "뉴캐슬U": "뉴캐슬", "맨체스C": "맨시티", "코번트리": "코번트리", "첼시": "첼시",
+    "맨체스U": "맨유", "노팅엄F": "노팅엄", "크리스털": "크리스털 팰리스", "아스널": "아스널",
+    "애스턴빌": "애스턴 빌라", "리즈": "리즈", "사우샘프": "사우샘프턴", "레스터C": "레스터",
+    "번리": "번리", "셰필드U": "셰필드 유나이티드", "미들즈브": "미들즈브러",
+}
+
+WISETOTO_LEAGUE_MAP: Dict[str, str] = {
+    "EFL챔": "CHAMP", "EPL": "EPL", "라리가": "LALIGA", "세리에": "SERIE", "세리에A": "SERIE",
+    "분데스": "BUNDES", "리그1": "LIGUE1", "UCL": "UCL", "UEL": "UEL",
+    "K리그": "KLEAGUE", "K리그1": "KLEAGUE", "J리그": "JLEAGUE", "J1리그": "JLEAGUE",
+}
+
+
+def _norm_wisetoto_team(raw: str) -> str:
+    s = re.sub(r"<[^>]+>", "", raw or "").strip()
+    return WISETOTO_TEAM_MAP.get(s, s)
+
+
+def _fetch_html(url: str, timeout: int = 12) -> str:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Safari/537.36",
+            "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read()
+        for enc in ("utf-8", "cp949", "euc-kr"):
+            try:
+                return raw.decode(enc)
+            except UnicodeDecodeError:
+                continue
+        return raw.decode("utf-8", errors="ignore")
+
+
+def fetch_latest_toto14() -> Optional[dict]:
+    """와이즈토토 공개 회차 페이지에서 최신 축구토토 승무패 14경기 수집 (실패 시 기존 파일 유지)."""
+    base_url = "https://www.wisetoto.com/index.htm?tab_type=toto&game_type=sc&game_category=sc1"
+    try:
+        html = _fetch_html(base_url)
+    except Exception as exc:
+        print(f"      [승무패] 회차 목록 접속 실패: {exc}")
+        return None
+
+    m_round = re.search(r"축구토토\s*승무패\s*(\d+)회차\s*발매중", html)
+    if not m_round:
+        m_round = re.search(r"(\d+)회차\s*발매중", html)
+    if not m_round:
+        print("      [승무패] 발매중 회차 번호를 찾지 못했습니다.")
+        return None
+
+    round_no = m_round.group(1)
+    year = datetime.now(timezone.utc).year
+    round_url = f"https://www.wisetoto.com/index.htm?tab_type=toto&game_type=sc&game_category=sc1&game_year={year}&game_round={round_no}"
+    try:
+        r_html = _fetch_html(round_url)
+    except Exception as exc:
+        print(f"      [승무패] {round_no}회차 상세 접속 실패: {exc}")
+        return None
+
+    m_period = re.search(r"발매기간\s*:\s*([0-9\-\s:~]+)", r_html)
+    period = m_period.group(1).strip() if m_period else ""
+
+    text = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", r_html, flags=re.S | re.I)
+    text = re.sub(r"<[^>]+>", "\n", text)
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines() if ln.strip()]
+
+    games: List[dict] = []
+    seen = set()
+    for i in range(len(lines) - 5):
+        if lines[i].isdigit():
+            no = int(lines[i])
+            if 1 <= no <= 14 and no not in seen:
+                window = lines[i + 1 : i + 8]
+                if ":" in window:
+                    colon_idx = window.index(":")
+                    if colon_idx >= 2 and colon_idx + 1 < len(window):
+                        home_raw = window[colon_idx - 1]
+                        away_raw = window[colon_idx + 1]
+                        lg_raw = window[colon_idx - 2] if colon_idx >= 2 else ""
+                        dt_raw = window[0] if re.search(r"\d{2}\.\d{2}", window[0]) else ""
+                        lg = WISETOTO_LEAGUE_MAP.get(lg_raw, lg_raw if len(lg_raw) <= 8 else "ETC")
+                        games.append({
+                            "idx": no,
+                            "time_kst": dt_raw,
+                            "league": lg,
+                            "home": _norm_wisetoto_team(home_raw),
+                            "away": _norm_wisetoto_team(away_raw),
+                            "hc": "",
+                            "ac": "",
+                            "picks": ["W"],
+                        })
+                        seen.add(no)
+
+    if len(games) < 14:
+        print(f"      [승무패] {round_no}회차 파싱 부족 ({len(games)}/14경기) — 기존 파일 유지")
+        return None
+
+    games.sort(key=lambda g: g["idx"])
+    return {
+        "updated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "round": f"{round_no}회차",
+        "period": period,
+        "games": games[:14],
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="축구 프로토 자동화 파이프라인")
     parser.add_argument("--demo", action="store_true", help="외부 API 호출 없이 로컬 테스트")
@@ -376,7 +494,7 @@ def main() -> None:
         }
         upcoming: List[dict] = []
     else:
-        print("[1/3] ESPN 공개 API로 9개 대회 최근 결과·다가오는 경기 수집 중...")
+        print(f"[1/3] ESPN 공개 API로 {len(LEAGUES)}개 대회 최근 결과·다가오는 경기 수집 중...")
         games, upcoming = collect_live_data(days_back=4, days_ahead=2)
         save_games(games)
         print(f"      -> 누적 {len(games)}경기 저장, 예정 {len(upcoming)}경기 확보")
@@ -395,6 +513,13 @@ def main() -> None:
 
     RATINGS_JSON.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[3/3] 완료! {RATINGS_JSON} 저장 ({len(teams_out)}개 팀)")
+
+    if not args.demo:
+        print("[+] 최신 축구토토 승무패 14경기 자동 수집 시도 중...")
+        toto14 = fetch_latest_toto14()
+        if toto14:
+            TOTO14_JSON.write_text(json.dumps(toto14, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"      -> {TOTO14_JSON} 저장 ({toto14['round']} · {len(toto14['games'])}경기)")
 
 
 if __name__ == "__main__":
