@@ -364,6 +364,7 @@
           </div>
         </div>
 
+        <div id="analysis-alert-box" class="hidden space-y-1.5 pt-1"></div>
         <div id="market-cards" class="space-y-2 pt-1"></div>
 
         <!-- 복기 저장 / 조합 담기 -->
@@ -581,6 +582,16 @@
           <div class="flex justify-between"><span>마감 배당 대비(CLV)</span><span id="j-clv" class="text-slate-400">마감 배당 입력 시 계산</span></div>
           <div id="j-verdict" class="text-[10px] text-emerald-700 font-semibold pt-0.5">경기 분석 후 [+ 복기 로그 저장]을 눌러 기록을 쌓아 보세요.</div>
         </div>
+      </div>
+
+      <!-- EV 구간별 성적 (개인 보정 진단) -->
+      <div class="card p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-slate-800">EV 구간별 성적 (개인 보정 진단)</h3>
+          <span class="text-[10px] text-slate-400">확정 기록 기준</span>
+        </div>
+        <div id="j-ev-buckets" class="text-[11px] text-slate-500">기록이 쌓이면 구간별 적중률과 수익률이 표시됩니다.</div>
+        <div id="j-ev-tip" class="hidden text-[10.5px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5"></div>
       </div>
 
       <div class="card p-4 space-y-3">
@@ -1061,13 +1072,47 @@
       sel.innerHTML = window._lastSnap.markets.map((m, i) => `<option value="${i}">${escapeHtml(m.group)} · ${escapeHtml(m.label)} (${m.odds.toFixed(2)})</option>`).join("");
       sel.selectedIndex = Math.min(prevIdx, markets.length - 1);
 
+            const _alerts = [];
+      const _hl5 = Array.isArray(home.l5) ? home.l5 : [];
+      const _al5 = Array.isArray(away.l5) ? away.l5 : [];
+      if (_hl5.length < 5 || _al5.length < 5) {
+        const who = [_hl5.length < 5 ? `${home.name}(${_hl5.length}경기)` : "", _al5.length < 5 ? `${away.name}(${_al5.length}경기)` : ""].filter(Boolean).join(", ");
+        _alerts.push(`<div class="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[10.5px] text-amber-800 font-semibold">⚠️ 표본 부족 주의: ${escapeHtml(who)} 최근 전적이 5경기 미만이라 Elo/EV가 과대 추정될 수 있어요.</div>`);
+      }
+      if ((home.att >= 1.35 && home.def >= 1.15) || (away.att >= 1.35 && away.def >= 1.15)) {
+        _alerts.push('<div class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[10.5px] text-indigo-800 font-semibold">🔥 난타전·고변동 주의: 공격·실점 지수가 모두 높아 승무패보다 언더/오버·소액 분산이 유리할 수 있어요.</div>');
+      }
+      const _hStr = _hl5.slice(0, 5).join("");
+      const _aStr = _al5.slice(0, 5).join("");
+      if (_hStr === "WWWWW" || _hStr === "LLLLL" || _aStr === "WWWWW" || _aStr === "LLLLL") {
+        const stList = [];
+        if (_hStr === "WWWWW") stList.push(`${home.name} 5연승`);
+        if (_hStr === "LLLLL") stList.push(`${home.name} 5연패`);
+        if (_aStr === "WWWWW") stList.push(`${away.name} 5연승`);
+        if (_aStr === "LLLLL") stList.push(`${away.name} 5연패`);
+        _alerts.push(`<div class="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[10.5px] text-slate-700 font-semibold">📉 회귀 주의: ${escapeHtml(stList.join(", "))} 극단적 연승/연패 구간입니다. 직전 흐름 과신에 주의하세요.</div>`);
+      }
+      const _hasAnomaly = window._lastSnap.markets.some((m) => m.ev >= 0.20);
+      if (_hasAnomaly) {
+        _alerts.push('<div class="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[10.5px] text-rose-800 font-semibold">🚨 EV +20% 이상 이상치 감지: 동기화 누락·Elo 미보정·배당 오입력 여부를 꼭 먼저 확인하세요!</div>');
+      }
+      const _alertBox = $("analysis-alert-box");
+      if (_alertBox) {
+        _alertBox.innerHTML = _alerts.join("");
+        _alertBox.classList.toggle("hidden", _alerts.length === 0);
+      }
+
       $("market-cards").innerHTML = window._lastSnap.markets.map((m) => {
-        const badge = m.ev >= 0.03
-          ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">가치 있음</span>'
-          : m.ev >= 0
-            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">경계</span>'
-            : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">패스</span>';
-        const border = m.ev >= 0.03 ? "border-emerald-300 bg-emerald-50/30" : "border-slate-200";
+        const implied = m.odds > 0 ? (1 / m.odds) : 0;
+        const gapPp = (m.prob - implied) * 100;
+        const badge = m.ev >= 0.20
+          ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-300">이상치 주의</span>'
+          : m.ev >= 0.03
+            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">가치 있음</span>'
+            : m.ev >= 0
+              ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">경계</span>'
+              : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">패스</span>';
+        const border = m.ev >= 0.20 ? "border-purple-300 bg-purple-50/30" : m.ev >= 0.03 ? "border-emerald-300 bg-emerald-50/30" : "border-slate-200";
         return `
           <div class="rounded-xl border ${border} p-2.5 flex items-center justify-between gap-2">
             <div class="min-w-0">
@@ -1075,14 +1120,14 @@
                 <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${m.group}</span>
                 <span class="text-xs font-bold text-slate-900 truncate">${escapeHtml(m.label)}</span>
               </div>
-              <div class="text-[10.5px] text-slate-500 mt-0.5 tabular-nums">모델 ${(m.prob * 100).toFixed(1)}%${m.push > 0.005 ? ` · 적특 ${(m.push * 100).toFixed(1)}%` : ""} · 배당 ${m.odds.toFixed(2)}</div>
+              <div class="text-[10.5px] text-slate-500 mt-0.5 tabular-nums">모델 ${(m.prob * 100).toFixed(1)}% vs 시장 ${(implied * 100).toFixed(1)}% (${gapPp >= 0 ? "+" : ""}${gapPp.toFixed(1)}%p)${m.push > 0.005 ? ` · 적특 ${(m.push * 100).toFixed(1)}%` : ""} · @${m.odds.toFixed(2)}</div>
             </div>
             <div class="text-right shrink-0">
               <div class="flex items-center justify-end gap-1">
-                <span class="text-xs font-extrabold tabular-nums ${m.ev >= 0.03 ? "text-emerald-600" : m.ev >= 0 ? "text-amber-600" : "text-rose-600"}">${m.ev >= 0 ? "+" : ""}${(m.ev * 100).toFixed(1)}%</span>
+                <span class="text-xs font-extrabold tabular-nums ${m.ev >= 0.20 ? "text-purple-700" : m.ev >= 0.03 ? "text-emerald-600" : m.ev >= 0 ? "text-amber-600" : "text-rose-600"}">${m.ev >= 0 ? "+" : ""}${(m.ev * 100).toFixed(1)}%</span>
                 ${badge}
               </div>
-              <div class="text-[10px] text-slate-600 tabular-nums">${m.ev > 0 ? `권장 ${m.stake.toLocaleString("ko-KR")}원` : "비추천"}</div>
+              <div class="text-[10px] text-slate-600 tabular-nums">${m.ev > 0 ? `권장 ${m.stake.toLocaleString("ko-KR")}원` : "비추천 (EV-)"}</div>
             </div>
           </div>
         `;
@@ -1163,6 +1208,7 @@
       const snap = window._lastSnap;
       if (!snap) return;
       const m = snap.markets[Number($("save-market-select").value) || 0];
+      if (m.ev < 0 && !window.confirm(`선택한 픽 [${m.group} · ${m.label}]의 기대수익률이 EV ${(m.ev * 100).toFixed(1)}%로 마이너스(-)입니다.\n그래도 복기 로그에 저장할까요?`)) return;
       const arr = loadJournal();
       arr.unshift({
         id: String(Date.now()),
@@ -1224,6 +1270,40 @@
       } else {
         $("j-clv").textContent = "마감 배당 입력 시 계산";
         $("j-clv").className = "text-slate-400";
+      }
+
+      const evBox = $("j-ev-buckets");
+      const evTip = $("j-ev-tip");
+      if (evBox) {
+        const buckets = [
+          { label: "EV < 0%", fn: (v) => v < 0 },
+          { label: "0% ~ 10%", fn: (v) => v >= 0 && v < 0.10 },
+          { label: "10% ~ 20%", fn: (v) => v >= 0.10 && v < 0.20 },
+          { label: "20% 이상", fn: (v) => v >= 0.20 }
+        ];
+        if (!settled.length) {
+          evBox.innerHTML = '<div class="text-slate-400 text-[11px]">확정된(적중/미적중) 기록이 생기면 EV 구간별 성적이 집계됩니다.</div>';
+        } else {
+          evBox.innerHTML = '<div class="grid grid-cols-4 gap-1 text-[10px] font-bold text-slate-400 pb-1 border-b border-slate-100"><span>구간</span><span class="text-right">건수</span><span class="text-right">적중률</span><span class="text-right">ROI</span></div>' +
+            buckets.map((b) => {
+              const rows = settled.filter((r) => b.fn(Number(r.ev) || 0));
+              if (!rows.length) return `<div class="grid grid-cols-4 gap-1 py-1 text-[10.5px] text-slate-300 tabular-nums"><span>${b.label}</span><span class="text-right">0건</span><span class="text-right">-</span><span class="text-right">-</span></div>`;
+              const bw = rows.filter((r) => r.status === "WIN").length;
+              const bs = rows.reduce((a, r) => a + (Number(r.stake) || 0), 0);
+              const bp = rows.reduce((a, r) => a + (Number(r.pnl) || 0), 0);
+              const broi = bs > 0 ? (bp / bs) * 100 : 0;
+              return `<div class="grid grid-cols-4 gap-1 py-1 border-b border-slate-50 text-[10.5px] tabular-nums"><span class="font-semibold text-slate-700">${b.label}</span><span class="text-right text-slate-600">${rows.length}건</span><span class="text-right font-semibold text-slate-800">${((bw/rows.length)*100).toFixed(0)}%</span><span class="text-right font-bold ${broi >= 0 ? "text-emerald-600" : "text-rose-600"}">${broi >= 0 ? "+" : ""}${broi.toFixed(1)}%</span></div>`;
+            }).join("");
+        }
+        const negCount = arr.filter((r) => (Number(r.ev) || 0) < 0).length;
+        const anoCount = arr.filter((r) => (Number(r.ev) || 0) >= 0.20).length;
+        const tips = [];
+        if (negCount > 0) tips.push(`EV 마이너스(-) 픽이 ${negCount}건 기록되어 있어요. 다음 회차부터는 가급적 패스해 보세요.`);
+        if (anoCount > 0) tips.push(`EV +20% 이상 픽이 ${anoCount}건 있어요. 표본 부족·결장·배당 오입력 여부를 점검해 보세요.`);
+        if (evTip) {
+          evTip.textContent = tips.join(" · ");
+          evTip.classList.toggle("hidden", tips.length === 0);
+        }
       }
 
       const filtered = state.journalFilter === "ALL" ? arr : arr.filter((r) => r.status === state.journalFilter);
@@ -1896,6 +1976,7 @@
         const ht = TEAMS.find((t) => t.code === g.hc || t.name === g.home);
         const at = TEAMS.find((t) => t.code === g.ac || t.name === g.away);
         let probStr = "";
+        let drawBadge = "";
         if (ht && at) {
           const meta = LEAGUE_META[ht.league] || LEAGUE_META.EPL;
           const bh = meta.avgGoals / 2;
@@ -1903,6 +1984,9 @@
           const la = clamp(bh * (at.away_att ?? at.att) * (ht.home_def ?? ht.def), 0.30, 3.5);
           const ev = evalMarketsFromMatrix(computePoissonMatrix(lh, la), -1.0, 2.5);
           probStr = `모델 승 ${(ev.pH*100).toFixed(0)}% · 무 ${(ev.pD*100).toFixed(0)}% · 패 ${(ev.pA*100).toFixed(0)}%`;
+          if (Math.abs(ev.pH - ev.pA) <= 0.12 || ev.pD >= 0.27) {
+            drawBadge = '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">무 보험 추천</span>';
+          }
         }
         const btnCls = (p) => (g.picks || []).includes(p)
           ? "bg-emerald-600 text-white border-emerald-600"
@@ -1913,6 +1997,7 @@
               <div class="flex items-center gap-1.5">
                 <span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-slate-900 text-white">${g.idx}</span>
                 <span class="text-[10px] font-bold text-slate-400">${escapeHtml(g.league || "")}</span>
+                ${drawBadge}
               </div>
               <div class="text-xs font-extrabold text-slate-900 mt-0.5 truncate">${escapeHtml(g.home)} vs ${escapeHtml(g.away)}</div>
               ${probStr ? `<div class="text-[9.5px] text-emerald-700 font-medium">${probStr}</div>` : `<div class="text-[9.5px] text-slate-400">최신 JSON 동기화 후 모델 확률 표시</div>`}
