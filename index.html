@@ -1220,6 +1220,7 @@
               ${Number(r.closingOdds) > 1 ? `CLV ${((r.odds / r.closingOdds - 1) * 100 >= 0 ? "+" : "")}${((r.odds / r.closingOdds - 1) * 100).toFixed(1)}%` : "CLV -"}
             </span>
           </div>
+          <input type="text" data-action="post-note" data-id="${escapeHtml(r.id)}" value="${escapeHtml(r.postNote || "")}" placeholder="복기 메모 (예: 전반 1-1 무승부, 에이스 결장, 난타전)" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] text-slate-800 placeholder:text-slate-400">
         </div>
       `).join("");
     }
@@ -1518,6 +1519,13 @@
       const arr = loadJournal(); const item = arr.find((r) => r.id === el.dataset.id); if (!item) return;
       const v = Number(el.value); item.closingOdds = v > 1 ? Number(v.toFixed(2)) : null;
       saveJournal(arr); renderJournal();
+    });
+
+    $("j-list").addEventListener("input", (e) => {
+      const el = e.target.closest("[data-action='post-note']"); if (!el) return;
+      const arr = loadJournal(); const item = arr.find((r) => r.id === el.dataset.id); if (!item) return;
+      item.postNote = el.value;
+      saveJournal(arr);
     });
 
     ["combo-sort", "combo-len-2", "combo-len-3", "combo-len-4", "combo-ev-only", "combo-min-prob"].forEach((id) => $(id).addEventListener("change", renderCombo));
