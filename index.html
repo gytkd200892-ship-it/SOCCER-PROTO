@@ -283,10 +283,18 @@
       <div class="card p-4 space-y-3">
         <div class="flex items-center justify-between">
           <h2 class="text-sm font-bold text-slate-800">배당률 · 기대값(EV) 계산</h2>
-          <div class="flex items-center gap-1 text-[11px]">
+          <div class="flex items-center gap-1.5 text-[11px]">
             <span class="text-slate-500">시드</span>
             <input id="input-bankroll" type="number" value="100000" step="10000" class="w-24 h-7 px-2 rounded-lg border border-slate-300 bg-slate-50 text-right font-bold tabular-nums">
           </div>
+        </div>
+        <div class="flex items-center justify-between gap-2 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+          <span class="font-semibold text-slate-600">시장 확률 보정 (과신 방지)</span>
+          <select id="sel-market-blend" class="h-7 px-2 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800">
+            <option value="0.35" selected>표준 (모델 65% + 시장 35%)</option>
+            <option value="0.50">보수적 (모델 50% + 시장 50%)</option>
+            <option value="0.00">원시 모델 (100%)</option>
+          </select>
         </div>
 
         <!-- 승무패 배당 -->
@@ -485,9 +493,14 @@
         </div>
 
         <div class="flex items-center justify-between text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-          <label class="flex items-center gap-1.5 font-medium text-slate-700">
-            <input id="combo-ev-only" type="checkbox" checked class="accent-emerald-600">EV+ 경기만 조합
-          </label>
+          <div class="flex flex-col gap-1">
+            <label class="flex items-center gap-1.5 font-medium text-slate-700">
+              <input id="combo-ev-only" type="checkbox" checked class="accent-emerald-600">EV+ 경기만 조합
+            </label>
+            <label class="flex items-center gap-1.5 font-medium text-purple-700">
+              <input id="combo-exclude-anomaly" type="checkbox" checked class="accent-purple-600">이상치(EV +20%↑) 제외
+            </label>
+          </div>
           <select id="combo-min-prob" class="h-7 px-2 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold">
             <option value="0">제한 없음</option>
             <option value="0.15">15%+</option>
@@ -840,8 +853,10 @@
       const denom = 1 - pushProb;
       const effProb = denom > 0 ? prob / denom : prob;
       const b = odds - 1;
-      const f = (effProb * b - (1 - effProb)) / b;
-      return f > 0 ? Math.min(0.08, f * 0.25) : 0; // 1/4 켈리, 최대 8%
+      const rawEv = effProb * odds - 1;
+      const cappedProb = rawEv > 0.20 ? Math.min(effProb, 1.20 / odds) : effProb;
+      const f = (cappedProb * b - (1 - cappedProb)) / b;
+      return f > 0 ? Math.min(0.05, f * 0.25) : 0; // 1/4 켈리, EV +20% 상한, 최대 5%
     }
 
     function calcPayout(oddsArr) {
@@ -1042,7 +1057,7 @@
             { group: "핸디캡", label: `${away.name} ${hcpLabelA}`, prob: adjEval.pHcpL, statProb: statEval.pHcpL, odds: oHcpA, push: 0 }
           ];
 
-      const markets = [
+      const rawMarkets = [
         { group: "1X2", label: `${home.name} 승`, prob: adjEval.pH, statProb: statEval.pH, odds: oH, push: 0 },
         { group: "1X2", label: "무승부", prob: adjEval.pD, statProb: statEval.pD, odds: oD, push: 0 },
         { group: "1X2", label: `${away.name} 승`, prob: adjEval.pA, statProb: statEval.pA, odds: oA, push: 0 },
@@ -1052,6 +1067,19 @@
         { group: "BTTS", label: `양팀득점 예(Y)`, prob: adjEval.pBtts, statProb: statEval.pBtts, odds: oBttsY, push: 0 },
         { group: "BTTS", label: `양팀득점 아니오(N)`, prob: 1 - adjEval.pBtts, statProb: 1 - statEval.pBtts, odds: oBttsN, push: 0 }
       ];
+      // 시장 무마진 내재확률 블렌딩 (과신·표본 부족으로 인한 EV 뻥튀기 완화)
+      const mktBlendEl = $("sel-market-blend");
+      const mktWeight = mktBlendEl ? clamp(Number(mktBlendEl.value) || 0, 0, 0.7) : 0.35;
+      const groupInvSum = {};
+      rawMarkets.forEach((m) => {
+        groupInvSum[m.group] = (groupInvSum[m.group] || 0) + (m.odds > 1 ? 1 / m.odds : 0);
+      });
+      const markets = rawMarkets.map((m) => {
+        const invSum = groupInvSum[m.group] || 1;
+        const mktProb = (m.odds > 1 ? 1 / m.odds : 0) / invSum;
+        const blendedProb = mktWeight > 0 ? clamp((1 - mktWeight) * m.prob + mktWeight * mktProb, 0.01, 0.99) : m.prob;
+        return { ...m, rawProb: m.prob, mktProb, prob: blendedProb };
+      });
 
       window._lastSnap = {
         date: new Date().toISOString().slice(0, 10),
@@ -1209,6 +1237,7 @@
       if (!snap) return;
       const m = snap.markets[Number($("save-market-select").value) || 0];
       if (m.ev < 0 && !window.confirm(`선택한 픽 [${m.group} · ${m.label}]의 기대수익률이 EV ${(m.ev * 100).toFixed(1)}%로 마이너스(-)입니다.\n그래도 복기 로그에 저장할까요?`)) return;
+      if (m.ev >= 0.20 && !window.confirm(`⚠️ 선택한 픽 [${m.group} · ${m.label}]의 EV가 +${(m.ev * 100).toFixed(1)}%로 이상치 구간(+20%↑)입니다.\n표본 부족·에이스 결장·배당 오입력 여부를 확인하셨나요? 그래도 저장할까요?`)) return;
       const arr = loadJournal();
       arr.unshift({
         id: String(Date.now()),
@@ -1316,7 +1345,7 @@
               <div class="text-xs font-bold text-slate-900">${escapeHtml(r.match)} <span class="text-[10px] font-normal text-slate-400">${escapeHtml(r.date)}</span></div>
               <div class="text-[11px] text-slate-600">${escapeHtml(r.market)} · 배당 ${Number(r.odds).toFixed(2)} · EV ${r.ev >= 0 ? "+" : ""}${(Number(r.ev) * 100).toFixed(1)}%</div>
             </div>
-            <button type="button" data-action="delete-log" data-id="${escapeHtml(r.id)}" class="text-[10px] text-slate-400 hover:text-rose-600">삭제</button>
+            <button type="button" data-action="delete-log" data-id="${escapeHtml(r.id)}" class="text-[10px] text-slate-400 hover:text-rose-600 whitespace-nowrap shrink-0">삭제</button>
           </div>
           ${r.preNote ? `<div class="text-[11px] bg-slate-50 rounded-lg px-2 py-1 text-slate-600">${escapeHtml(r.preNote)}</div>` : ""}
           <div class="grid grid-cols-3 gap-1.5">
@@ -1415,6 +1444,7 @@
         : '<div class="text-xs text-slate-400 py-2">경기 분석에서 [+ 조합 후보함에 담기]를 눌러 주세요.</div>';
 
       const evOnly = $("combo-ev-only").checked;
+      const exclAno = $("combo-exclude-anomaly") ? $("combo-exclude-anomaly").checked : true;
       const minP = Number($("combo-min-prob").value) || 0;
       const sortBy = $("combo-sort").value;
       const lens = [];
@@ -1422,7 +1452,11 @@
       if ($("combo-len-3").checked) lens.push(3);
       if ($("combo-len-4").checked) lens.push(4);
 
-      const eligible = evOnly ? pool.filter((p) => p.ev > 0) : pool;
+      const eligible = pool.filter((p) => {
+        if (evOnly && p.ev <= 0) return false;
+        if (exclAno && p.ev >= 0.20) return false;
+        return true;
+      });
       let combos = [];
       lens.forEach((k) => {
         genCombos(eligible, k).forEach((legs) => {
@@ -1501,7 +1535,7 @@
               <div class="text-xs font-extrabold text-slate-900">${escapeHtml(r.round || "승무패")} <span class="text-[10px] font-normal text-slate-400">${escapeHtml(r.date || "")}</span></div>
               <div class="text-[11px] text-slate-600 mt-0.5 tabular-nums">${Number(r.combos || 0).toLocaleString("ko-KR")}조합 · ${Number(r.cost || 0).toLocaleString("ko-KR")}원 · 적중 <b>${escapeHtml(hitsDisp)}</b></div>
             </div>
-            <button type="button" data-action="t14l-del" data-id="${escapeHtml(r.id)}" class="text-[10px] text-slate-400 hover:text-rose-600">삭제</button>
+            <button type="button" data-action="t14l-del" data-id="${escapeHtml(r.id)}" class="text-[10px] text-slate-400 hover:text-rose-600 whitespace-nowrap shrink-0">삭제</button>
           </div>
           <div class="grid grid-cols-2 gap-1.5 text-[11px]">
             <label class="text-slate-500">적중 경기 수 (0~14)
@@ -1726,7 +1760,7 @@
       showToast(`${g.home_code} vs ${g.away_code} 불러왔어요!`);
     });
 
-    ["select-home", "select-away", "home-cong", "away-cong", "toggle-overlay-cap", "f-injury", "f-chemistry", "f-tactics", "f-mental", "f-motivation", "f-env", "f-pace", "input-bankroll", "odds-h", "odds-d", "odds-a", "hcp-line", "odds-hcp-h", "odds-hcp-d", "odds-hcp-a", "ou-line", "odds-over", "odds-under", "odds-btts-y", "odds-btts-n"].forEach((id) => {
+    ["select-home", "select-away", "home-cong", "away-cong", "toggle-overlay-cap", "f-injury", "f-chemistry", "f-tactics", "f-mental", "f-motivation", "f-env", "f-pace", "input-bankroll", "sel-market-blend", "odds-h", "odds-d", "odds-a", "hcp-line", "odds-hcp-h", "odds-hcp-d", "odds-hcp-a", "ou-line", "odds-over", "odds-under", "odds-btts-y", "odds-btts-n"].forEach((id) => {
       $(id).addEventListener("input", () => {
         if (id === "select-home") state.homeCode = $("select-home").value;
         if (id === "select-away") state.awayCode = $("select-away").value;
@@ -1808,7 +1842,7 @@
       saveJournal(arr);
     });
 
-    ["combo-sort", "combo-len-2", "combo-len-3", "combo-len-4", "combo-ev-only", "combo-min-prob"].forEach((id) => $(id).addEventListener("change", renderCombo));
+    ["combo-sort", "combo-len-2", "combo-len-3", "combo-len-4", "combo-ev-only", "combo-exclude-anomaly", "combo-min-prob"].forEach((id) => { const el = $(id); if (el) el.addEventListener("change", renderCombo); });
     $("btn-clear-combo-pool").addEventListener("click", () => { savePool([]); renderCombo(); });
     $("btn-import-pending-combo").addEventListener("click", () => {
       const pending = loadJournal().filter((r) => r.status === "PENDING");

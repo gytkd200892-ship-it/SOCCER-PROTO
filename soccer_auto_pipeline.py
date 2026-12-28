@@ -40,6 +40,28 @@ LEAGUES = [
     ("JLEAGUE", "jpn.1", 1.15, 2.55),
 ]
 
+# 리그별 초기 Elo 차등 부여 (이종 리그·컵대회 전력 과대평가 방지)
+LEAGUE_BASE_ELO: Dict[str, float] = {
+    "EPL": 1580.0,
+    "LALIGA": 1560.0,
+    "SERIE": 1550.0,
+    "BUNDES": 1545.0,
+    "LIGUE1": 1515.0,
+    "UCL": 1570.0,
+    "UEL": 1510.0,
+    "CHAMP": 1410.0,
+    "KLEAGUE": 1380.0,
+    "JLEAGUE": 1390.0,
+}
+
+# 리그 간 중복 축약 코드 충돌 방지 (예: MIL = 밀월 vs AC 밀란)
+TEAM_CODE_OVERRIDES: Dict[Tuple[str, str], str] = {
+    ("CHAMP", "MIL"): "MLW",
+    ("CHAMP", "밀월"): "MLW",
+    ("SERIE", "MIL"): "ACM",
+    ("SERIE", "AC 밀란"): "ACM",
+}
+
 
 # ESPN 영문 팀명 → 한글 표시명 자동 매핑 (주요 유럽·챔피언십·아시아)
 KO_TEAM_NAMES: Dict[str, str] = {
@@ -158,13 +180,25 @@ def compute_ratings(games: Dict[str, dict], k_factor: float = 20.0) -> Tuple[Lis
     teams: Dict[str, dict] = {}
     recent_dates: Dict[str, List] = {}
 
+    code_collisions: List[str] = []
+
+    def resolve_code(raw_code: str, name: str, league: str) -> str:
+        c = TEAM_CODE_OVERRIDES.get((league, raw_code)) or TEAM_CODE_OVERRIDES.get((league, name)) or raw_code
+        if c in teams and teams[c]["league"] != league and teams[c]["name"] != name:
+            if league not in ("UCL", "UEL") and teams[c]["league"] not in ("UCL", "UEL"):
+                alt = f"{c}_{league[:2]}"
+                code_collisions.append(f"{c}({teams[c]['league']}:{teams[c]['name']} vs {league}:{name})->{alt}")
+                return alt
+        return c
+
     def ensure_team(code: str, name: str, league: str) -> dict:
         if code not in teams:
+            base_elo = LEAGUE_BASE_ELO.get(league, 1500.0)
             teams[code] = {
                 "code": code,
                 "name": name,
                 "league": league,
-                "elo": 1500.0,
+                "elo": base_elo,
                 "gf": [],
                 "ga": [],
                 "hgf": [], "hga": [],
@@ -182,8 +216,10 @@ def compute_ratings(games: Dict[str, dict], k_factor: float = 20.0) -> Tuple[Lis
         except (ValueError, TypeError, KeyError):
             continue
         league = r.get("league", "EPL")
-        h_code = r.get("home_code") or r.get("home_team", "")[:3].upper()
-        a_code = r.get("away_code") or r.get("away_team", "")[:3].upper()
+        h_raw = r.get("home_code") or r.get("home_team", "")[:3].upper()
+        a_raw = r.get("away_code") or r.get("away_team", "")[:3].upper()
+        h_code = resolve_code(h_raw, r.get("home_team", h_raw), league)
+        a_code = resolve_code(a_raw, r.get("away_team", a_raw), league)
         ht = ensure_team(h_code, r.get("home_team", h_code), league)
         at = ensure_team(a_code, r.get("away_team", a_code), league)
 
