@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2026-12-27T05:19:07Z",
+  "updated_at_utc": "2026-12-28T05:36:21Z",
   "games_count": 2,
   "leagues": [
     "EPL",
@@ -88,48 +88,6 @@
     }
   ],
   "upcoming_games": [
-    {
-      "league": "EPL",
-      "time_kst": "12/27 23:00",
-      "game_date": "2026-12-27",
-      "home_name": "Coventry",
-      "home_code": "COV",
-      "away_name": "Chelsea",
-      "away_code": "CHE",
-      "home_rest_days": null,
-      "away_rest_days": 6,
-      "home_congestion": false,
-      "away_congestion": false,
-      "note": ""
-    },
-    {
-      "league": "EPL",
-      "time_kst": "12/28 01:30",
-      "game_date": "2026-12-27",
-      "home_name": "Man Utd",
-      "home_code": "MAN",
-      "away_name": "Nottm Forest",
-      "away_code": "NFO",
-      "home_rest_days": null,
-      "away_rest_days": null,
-      "home_congestion": false,
-      "away_congestion": false,
-      "note": ""
-    },
-    {
-      "league": "EPL",
-      "time_kst": "12/28 04:00",
-      "game_date": "2026-12-27",
-      "home_name": "C Palace",
-      "home_code": "CRY",
-      "away_name": "Arsenal",
-      "away_code": "ARS",
-      "home_rest_days": null,
-      "away_rest_days": null,
-      "home_congestion": false,
-      "away_congestion": false,
-      "note": ""
-    },
     {
       "league": "CHAMP",
       "time_kst": "12/30 03:00",
