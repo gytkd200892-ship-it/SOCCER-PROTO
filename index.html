@@ -1101,8 +1101,8 @@
       sel.selectedIndex = Math.min(prevIdx, markets.length - 1);
 
             const _alerts = [];
-      const _hl5 = Array.isArray(home.l5) ? home.l5 : [];
-      const _al5 = Array.isArray(away.l5) ? away.l5 : [];
+      const _hl5 = Array.isArray(home.l5) ? home.l5 : (typeof home.l5 === "string" ? home.l5.trim().split("").filter(Boolean) : []);
+      const _al5 = Array.isArray(away.l5) ? away.l5 : (typeof away.l5 === "string" ? away.l5.trim().split("").filter(Boolean) : []);
       if (_hl5.length < 5 || _al5.length < 5) {
         const who = [_hl5.length < 5 ? `${home.name}(${_hl5.length}경기)` : "", _al5.length < 5 ? `${away.name}(${_al5.length}경기)` : ""].filter(Boolean).join(", ");
         _alerts.push(`<div class="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[10.5px] text-amber-800 font-semibold">⚠️ 표본 부족 주의: ${escapeHtml(who)} 최근 전적이 5경기 미만이라 Elo/EV가 과대 추정될 수 있어요.</div>`);
