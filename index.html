@@ -1730,8 +1730,8 @@
       if (!g) return;
       let addedFallback = false;
       [
-        { code: g.home_code, name: g.home_team || g.home_code },
-        { code: g.away_code, name: g.away_team || g.away_code }
+        { code: resolveSoccerCode(g.home_code, g.league), name: g.home_team || g.home_code },
+        { code: resolveSoccerCode(g.away_code, g.league), name: g.away_team || g.away_code }
       ].forEach((side) => {
         if (!side.code) return;
         if (!TEAMS.some((t) => t.code === side.code)) {
@@ -1750,8 +1750,8 @@
       if (addedFallback) showToast("미동기화 팀을 기본값으로 자동 추가했어요.");
       state.leagueFilter = "ALL";
       populateSelects();
-      state.homeCode = g.home_code;
-      state.awayCode = g.away_code;
+      state.homeCode = resolveSoccerCode(g.home_code, g.league);
+      state.awayCode = resolveSoccerCode(g.away_code, g.league);
       $("select-home").value = g.home_code;
       $("select-away").value = g.away_code;
       $("home-cong").checked = Boolean(g.home_congestion);
@@ -1897,7 +1897,7 @@
       if (!payload || !Array.isArray(payload.teams) || !payload.teams.length) return false;
       payload.teams.forEach((rt) => {
         const koName = normalizeKoName(rt.name || rt.code);
-        const normCode = String(rt.code || "").toUpperCase();
+        const normCode = resolveSoccerCode(rt.code, rt.league);
         const ex = TEAMS.find((t) =>
           (t.code && t.code.toUpperCase() === normCode && (!rt.league || t.league === rt.league)) ||
           (t.name === koName && (!rt.league || t.league === rt.league))
