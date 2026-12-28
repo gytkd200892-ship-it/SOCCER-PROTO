@@ -21,6 +21,7 @@ import math
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Optional, Tuple
 
 DATA_DIR = Path("data")
@@ -82,7 +83,7 @@ KO_TEAM_NAMES: Dict[str, str] = {
     "Leicester City": "레스터", "Burnley": "번리", "Sheffield United": "셰필드 유나이티드",
     "Middlesbrough": "미들즈브러", "West Bromwich Albion": "웨스트브롬", "Bristol City": "브리스틀 시티",
     "Queens Park Rangers": "QPR", "Stoke City": "스토크 시티", "Blackburn Rovers": "블랙번",
-    "Birmingham City": "버밍엄 시티",
+    "Birmingham City": "버밍엄 시티", "Wrexham": "렉섬", "Wrexham AFC": "렉섬", "Bolton Wanderers": "볼턴", "Charlton Athletic": "찰턴", "Lincoln City": "링컨 시티",
     # La Liga
     "Real Madrid": "레알 마드리드", "Barcelona": "바르셀로나", "Atletico Madrid": "아틀레티코",
     "Atlético Madrid": "아틀레티코", "Athletic Club": "아틀레틱 빌바오", "Real Sociedad": "레알 소시에다드",
@@ -133,7 +134,8 @@ def fetch_league_events(slug: str, date_str: str) -> List[dict]:
         data = fetch_json(ESPN_SCOREBOARD.format(slug=slug, dates=date_str))
         return data.get("events", []) or []
     except Exception as exc:
-        print(f"  [경고] {slug} {date_str} 수집 생략: {exc}")
+        if "HTTP Error 400" not in str(exc) or slug not in ("kor.1", "jpn.1"):
+            print(f"  [경고] {slug} {date_str} 수집 생략: {exc}")
         return []
 
 
@@ -302,43 +304,52 @@ def collect_live_data(days_back: int = 4, days_ahead: int = 3, bootstrap_days: i
     upcoming: List[dict] = []
     seen_upcoming = set()
 
-    need_bootstrap = len(games) < 120
-    if need_bootstrap:
-        print(f"      -> 누적 경기 부족({len(games)}경기) · 최근 {bootstrap_days}일치 일괄 보강 수집 실행")
-        ranges = []
-        step = 30
-        for end_off in range(0, -bootstrap_days, -step):
-            start_off = max(-bootstrap_days, end_off - step + 1)
-            s_str = (now_utc + timedelta(days=start_off)).strftime("%Y%m%d")
-            e_str = (now_utc + timedelta(days=end_off)).strftime("%Y%m%d")
-            ranges.append(f"{s_str}-{e_str}")
-    else:
-        ranges = [(now_utc + timedelta(days=d_off)).strftime("%Y%m%d") for d_off in range(-days_back, 1)]
+    lg_counts: Dict[str, int] = {}
+    for g in games.values():
+        lg_c = g.get("league", "")
+        lg_counts[lg_c] = lg_counts.get(lg_c, 0) + 1
+
+    # ESPN 축구 API는 dates=YYYYMMDD-YYYYMMDD 범위 요청을 HTTP 400으로 거절하므로,
+    # 반드시 단일 날짜(YYYYMMDD) 단위로 병렬 수집합니다.
+    bootstrap_dates = [(now_utc + timedelta(days=d_off)).strftime("%Y%m%d") for d_off in range(-bootstrap_days, 1)]
+    daily_dates = [(now_utc + timedelta(days=d_off)).strftime("%Y%m%d") for d_off in range(-days_back, 1)]
 
     for lg_code, slug, _, _ in LEAGUES:
-        # 최근 결과 수집 (누적 부족 시 30일 단위 범위 요청으로 빠르게 보강)
-        for d_str in ranges:
-            for ev in fetch_league_events(slug, d_str):
-                st = ev.get("status", {}).get("type", {})
-                if not st.get("completed"):
-                    continue
-                home, away = parse_event_competitors(ev)
-                if not home or not away:
-                    continue
-                gid = f"{lg_code}_{ev.get('id')}"
-                ht = home.get("team", {})
-                at = away.get("team", {})
-                games[gid] = {
-                    "event_id": gid,
-                    "date": str(ev.get("date", ""))[:10],
-                    "league": lg_code,
-                    "home_team": ht.get("shortDisplayName") or ht.get("displayName", ""),
-                    "home_code": ht.get("abbreviation") or ht.get("name", "")[:3].upper(),
-                    "away_team": at.get("shortDisplayName") or at.get("displayName", ""),
-                    "away_code": at.get("abbreviation") or at.get("name", "")[:3].upper(),
-                    "home_goals": int(float(home.get("score", 0))),
-                    "away_goals": int(float(away.get("score", 0))),
-                }
+        cur_cnt = lg_counts.get(lg_code, 0)
+        if cur_cnt < 40:
+            print(f"      -> [{lg_code}] 표본 부족({cur_cnt}경기) · 최근 {bootstrap_days}일 단일날짜 병렬 보강 수집")
+            target_dates = bootstrap_dates
+        else:
+            target_dates = daily_dates
+
+        added_here = 0
+        with ThreadPoolExecutor(max_workers=10) as ex:
+            futs = [ex.submit(fetch_league_events, slug, d_str) for d_str in target_dates]
+            for fut in as_completed(futs):
+                for ev in (fut.result() or []):
+                    st = ev.get("status", {}).get("type", {})
+                    if not st.get("completed"):
+                        continue
+                    home, away = parse_event_competitors(ev)
+                    if not home or not away:
+                        continue
+                    gid = f"{lg_code}_{ev.get('id')}"
+                    if gid not in games:
+                        added_here += 1
+                    ht = home.get("team", {})
+                    at = away.get("team", {})
+                    games[gid] = {
+                        "event_id": gid,
+                        "date": str(ev.get("date", ""))[:10],
+                        "league": lg_code,
+                        "home_team": ht.get("shortDisplayName") or ht.get("displayName", ""),
+                        "home_code": ht.get("abbreviation") or ht.get("name", "")[:3].upper(),
+                        "away_team": at.get("shortDisplayName") or at.get("displayName", ""),
+                        "away_code": at.get("abbreviation") or at.get("name", "")[:3].upper(),
+                        "home_goals": int(float(home.get("score", 0))),
+                        "away_goals": int(float(away.get("score", 0))),
+                    }
+        print(f"      -> [{lg_code}] 신규 {added_here}경기 추가 (기존 {cur_cnt}경기)")
 
         # 다가오는 경기 수집 (오늘~모레)
         for d_off in range(0, days_ahead + 1):
@@ -422,7 +433,7 @@ WISETOTO_TEAM_MAP: Dict[str, str] = {
     "뉴캐슬U": "뉴캐슬", "맨체스C": "맨시티", "코번트리": "코번트리", "첼시": "첼시",
     "맨체스U": "맨유", "노팅엄F": "노팅엄", "크리스털": "크리스털 팰리스", "아스널": "아스널",
     "애스턴빌": "애스턴 빌라", "리즈": "리즈", "사우샘프": "사우샘프턴", "레스터C": "레스터",
-    "번리": "번리", "셰필드U": "셰필드 유나이티드", "미들즈브": "미들즈브러",
+    "번리": "번리", "셰필드U": "셰필드 유나이티드", "미들즈브": "미들즈브러", "렉섬": "렉섬", "블랙번R": "블랙번", "퀸즈파크": "QPR", "리즈U": "리즈", "A빌라": "애스턴 빌라",
 }
 
 WISETOTO_LEAGUE_MAP: Dict[str, str] = {
