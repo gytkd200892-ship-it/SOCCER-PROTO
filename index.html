@@ -678,7 +678,7 @@
       { code: "NAP", name: "나폴리", league: "SERIE", elo: 1750, att: 1.24, def: 0.82, l5: "WWLWD" },
       { code: "ATA", name: "아탈란타", league: "SERIE", elo: 1745, att: 1.38, def: 0.96, l5: "WWWLD" },
       { code: "JUV", name: "유벤투스", league: "SERIE", elo: 1730, att: 1.12, def: 0.74, l5: "DDDWW" },
-      { code: "MIL", name: "AC 밀란", league: "SERIE", elo: 1710, att: 1.22, def: 0.98, l5: "WLDDW" },
+      { code: "ACM", name: "AC 밀란", league: "SERIE", elo: 1710, att: 1.22, def: 0.98, l5: "WLDDW" },
       { code: "LAZ", name: "라치오", league: "SERIE", elo: 1685, att: 1.18, def: 0.98, l5: "WWLWL" },
       { code: "ROM", name: "AS 로마", league: "SERIE", elo: 1665, att: 1.08, def: 1.02, l5: "LDWDW" },
       { code: "FIO", name: "피오렌티나", league: "SERIE", elo: 1670, att: 1.16, def: 0.96, l5: "WDWWL" },
@@ -718,7 +718,7 @@
       { code: "SWA", name: "스완지 시티", league: "CHAMP", elo: 1555, att: 1.18, def: 0.96, l5: "WDWLW" },
       { code: "NOR", name: "노리치 시티", league: "CHAMP", elo: 1565, att: 1.44, def: 1.12, l5: "LWWDW" },
       { code: "CAR", name: "카디프 시티", league: "CHAMP", elo: 1545, att: 1.26, def: 1.04, l5: "WDWWW" },
-      { code: "MIL", name: "밀월", league: "CHAMP", elo: 1525, att: 1.05, def: 0.98, l5: "WLDWL" },
+      { code: "MLW", name: "밀월", league: "CHAMP", elo: 1525, att: 1.05, def: 0.98, l5: "WLDWL" },
       { code: "POR", name: "포츠머스", league: "CHAMP", elo: 1505, att: 1.04, def: 1.08, l5: "DWLWD" },
       { code: "WAT", name: "왓포드", league: "CHAMP", elo: 1515, att: 1.10, def: 1.10, l5: "LLDWL" },
       { code: "PNE", name: "프레스턴", league: "CHAMP", elo: 1510, att: 0.98, def: 0.96, l5: "DDWLD" },
@@ -740,7 +740,7 @@
     ];
 
     const DEFAULT_UPCOMING = [
-      { league: "CHAMP", time_kst: "77회차 1경기", home_code: "CAR", away_code: "MIL", note: "카디프 4-1 연승 기세" },
+      { league: "CHAMP", time_kst: "77회차 1경기", home_code: "CAR", away_code: "MLW", note: "카디프 4-1 연승 기세" },
       { league: "CHAMP", time_kst: "77회차 2경기", home_code: "POR", away_code: "WAT", note: "박빙 · 카드 변수" },
       { league: "CHAMP", time_kst: "77회차 3경기", home_code: "PNE", away_code: "DER", note: "접전 · 저득점 경향" },
       { league: "CHAMP", time_kst: "77회차 4경기", home_code: "WHU", away_code: "NOR", note: "44득점 화력전" },
@@ -1885,6 +1885,14 @@
       return KO_NAME_FALLBACK[n] || n;
     }
 
+    
+    function resolveSoccerCode(rawCode, league) {
+      const c = String(rawCode || "").trim().toUpperCase();
+      const lg = String(league || "").trim().toUpperCase();
+      if (c === "MIL") return lg === "CHAMP" ? "MLW" : (lg === "SERIE" ? "ACM" : "MLW");
+      return c;
+    }
+
     function applyRatingsPayload(payload, persist = true) {
       if (!payload || !Array.isArray(payload.teams) || !payload.teams.length) return false;
       payload.teams.forEach((rt) => {
@@ -1956,7 +1964,7 @@
     // ========== 축구토토 승무패 14경기 마킹표 ==========
     const TOTO14_KEY = "soccer_proto_toto14_v1";
     const DEFAULT_TOTO14 = [
-      { idx: 1, league: "CHAMP", home: "카디프 시티", away: "밀월", hc: "CAR", ac: "MIL", picks: ["W"] },
+      { idx: 1, league: "CHAMP", home: "카디프 시티", away: "밀월", hc: "CAR", ac: "MLW", picks: ["W"] },
       { idx: 2, league: "CHAMP", home: "포츠머스", away: "왓포드", hc: "POR", ac: "WAT", picks: ["D"] },
       { idx: 3, league: "CHAMP", home: "프레스턴", away: "더비 카운티", hc: "PNE", ac: "DER", picks: ["D"] },
       { idx: 4, league: "CHAMP", home: "웨스트햄", away: "노리치 시티", hc: "WHU", ac: "NOR", picks: ["W"] },
