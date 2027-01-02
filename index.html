@@ -1878,7 +1878,8 @@
       "West Ham United": "웨스트햄", "Wolverhampton Wanderers": "울버햄프턴",
       "Swansea City": "스완지 시티", "Norwich City": "노리치 시티", "Cardiff City": "카디프 시티",
       "Millwall": "밀월", "Portsmouth": "포츠머스", "Watford": "왓포드",
-      "Preston North End": "프레스턴", "Derby County": "더비 카운티", "Levante": "레반테", "Levante UD": "레반테", "Bayer Leverkusen": "레버쿠젠", "Bayer 04 Leverkusen": "레버쿠젠"
+      "Preston North End": "프레스턴", "Derby County": "더비 카운티", "Levante": "레반테", "Levante UD": "레반테", "Bayer Leverkusen": "레버쿠젠", "Bayer 04 Leverkusen": "레버쿠젠",
+      "Deportivo": "데포르티보", "Deportivo La Coruna": "데포르티보", "RC Deportivo": "데포르티보"
     };
     function normalizeKoName(name) {
       const n = String(name || "").trim();
@@ -2159,17 +2160,31 @@
       showToast("77회차 기본 14경기로 초기화했어요.");
     });
 
+    function cleanTeamKey(name) {
+      return normalizeKoName(name).toLowerCase().replace(/\s+/g, "").replace(/(fc|cf|ud|cd|rc|afc|유나이티드|시티|포레스트|홋스퍼|비고|알비온|원더러스)$/g, "");
+    }
+    function sameTotoTeam(rowName, rowCode, team) {
+      if (rowCode && team.code && rowCode === team.code) return true;
+      const rk = cleanTeamKey(rowName);
+      if (!rk) return false;
+      const tk1 = cleanTeamKey(team.name);
+      const tk2 = cleanTeamKey(team.en || "");
+      return rk === tk1 || (tk2 && rk === tk2);
+    }
+
     $("btn-toto14-add-current").addEventListener("click", () => {
       const h = getTeam(state.homeCode);
       const a = getTeam(state.awayCode);
-      const ex = toto14.find((g) => (g.hc === h.code && g.ac === a.code));
+      const ex = toto14.find((g) => sameTotoTeam(g.home, g.hc, h) && sameTotoTeam(g.away, g.ac, a));
       if (ex) return showToast("이미 마킹표에 있는 경기입니다.");
-      toto14.push({ idx: toto14.length + 1, league: h.league, home: h.name, away: a.name, hc: h.code, ac: a.code, picks: ["W"] });
-      if (toto14.length > 14) toto14.shift();
+      if (toto14.length >= 14) {
+        return showToast("14경기가 모두 차 있습니다. [14경기 붙여넣기]로 교체해 주세요.");
+      }
+      toto14.push({ idx: toto14.length + 1, league: h.league, home: normalizeKoName(h.name), away: normalizeKoName(a.name), hc: h.code, ac: a.code, picks: ["W"] });
       toto14.forEach((g, idx) => { g.idx = idx + 1; });
       saveToto14();
       renderToto14();
-      showToast(`${h.name} vs ${a.name} 추가 완료!`);
+      showToast(`${normalizeKoName(h.name)} vs ${normalizeKoName(a.name)} 추가 완료!`);
     });
 
     $("btn-toto14-copy").addEventListener("click", () => {
