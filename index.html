@@ -684,7 +684,7 @@
       { code: "FIO", name: "피오렌티나", league: "SERIE", elo: 1670, att: 1.16, def: 0.96, l5: "WDWWL" },
       // 분데스리가
       { code: "BAY", name: "바이에른 뮌헨", league: "BUNDES", elo: 1845, att: 1.56, def: 0.84, l5: "WWWWW" },
-      { code: "LEV", name: "레버쿠젠", league: "BUNDES", elo: 1790, att: 1.38, def: 0.86, l5: "WDWWW" },
+      { code: "B04", name: "레버쿠젠", league: "BUNDES", elo: 1790, att: 1.38, def: 0.86, l5: "WDWWW" },
       { code: "BVB", name: "도르트문트", league: "BUNDES", elo: 1735, att: 1.28, def: 1.02, l5: "WLWDW" },
       { code: "RBL", name: "라이프치히", league: "BUNDES", elo: 1730, att: 1.24, def: 0.94, l5: "DLWWW" },
       { code: "SGE", name: "프랑크푸르트", league: "BUNDES", elo: 1690, att: 1.26, def: 1.04, l5: "WWDLW" },
@@ -1878,7 +1878,7 @@
       "West Ham United": "웨스트햄", "Wolverhampton Wanderers": "울버햄프턴",
       "Swansea City": "스완지 시티", "Norwich City": "노리치 시티", "Cardiff City": "카디프 시티",
       "Millwall": "밀월", "Portsmouth": "포츠머스", "Watford": "왓포드",
-      "Preston North End": "프레스턴", "Derby County": "더비 카운티"
+      "Preston North End": "프레스턴", "Derby County": "더비 카운티", "Levante": "레반테", "Levante UD": "레반테", "Bayer Leverkusen": "레버쿠젠", "Bayer 04 Leverkusen": "레버쿠젠"
     };
     function normalizeKoName(name) {
       const n = String(name || "").trim();
@@ -1886,10 +1886,20 @@
     }
 
     
-    function resolveSoccerCode(rawCode, league) {
+    function resolveSoccerCode(rawCode, league, rawName = "") {
       const c = String(rawCode || "").trim().toUpperCase();
       const lg = String(league || "").trim().toUpperCase();
-      if (c === "MIL") return lg === "CHAMP" ? "MLW" : (lg === "SERIE" ? "ACM" : "MLW");
+      const nm = String(rawName || "").trim();
+      if (c === "MIL") {
+        if (nm.includes("밀월") || /millwall/i.test(nm)) return "MLW";
+        if (nm.includes("밀란") || /milan/i.test(nm)) return "ACM";
+        return lg === "CHAMP" ? "MLW" : (lg === "SERIE" ? "ACM" : "MLW");
+      }
+      if (c === "LEV") {
+        if (nm.includes("레반테") || /levante/i.test(nm)) return "LUD";
+        if (nm.includes("레버쿠젠") || /leverkusen/i.test(nm)) return "B04";
+        return lg === "LALIGA" ? "LUD" : "B04";
+      }
       return c;
     }
 
@@ -1897,7 +1907,7 @@
       if (!payload || !Array.isArray(payload.teams) || !payload.teams.length) return false;
       payload.teams.forEach((rt) => {
         const koName = normalizeKoName(rt.name || rt.code);
-        const normCode = resolveSoccerCode(rt.code, rt.league);
+        const normCode = resolveSoccerCode(rt.code, rt.league, koName || rt.name);
         const ex = TEAMS.find((t) =>
           (t.code && t.code.toUpperCase() === normCode && (!rt.league || t.league === rt.league)) ||
           (t.name === koName && (!rt.league || t.league === rt.league))
@@ -2015,8 +2025,10 @@
       }
 
       $("toto14-list").innerHTML = toto14.map((g, i) => {
-        const ht = TEAMS.find((t) => t.code === g.hc || t.name === g.home);
-        const at = TEAMS.find((t) => t.code === g.ac || t.name === g.away);
+        const hCode = resolveSoccerCode(g.hc, g.league, g.home);
+        const aCode = resolveSoccerCode(g.ac, g.league, g.away);
+        const ht = TEAMS.find((t) => t.name === g.home) || TEAMS.find((t) => t.code === hCode && (!g.league || t.league === g.league));
+        const at = TEAMS.find((t) => t.name === g.away) || TEAMS.find((t) => t.code === aCode && (!g.league || t.league === g.league));
         let probStr = "";
         let drawBadge = "";
         if (ht && at) {
